@@ -1,0 +1,21 @@
+{
+  "applicationNumber": "NM-2026-571674",
+  "submittedAt": "2026-05-01T10:32:51.674Z",
+  "industries": [
+    "Banking & Financial Services (BFSI)",
+    "Energy & Power"
+  ],
+  "title": "Ms.",
+  "firstName": "Aliya",
+  "lastName": "D",
+  "nationality": "Indian",
+  "phone": "8732423921",
+  "email": "aliya@test.com",
+  "designation": "Lawyer",
+  "organisation": "Lawyer",
+  "experience": "15",
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "certificates": {}
+}

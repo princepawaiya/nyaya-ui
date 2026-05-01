@@ -1,0 +1,21 @@
+{
+  "applicationNumber": "NM-2026-667765",
+  "submittedAt": "2026-05-01T11:24:27.766Z",
+  "industries": [
+    "Banking & Financial Services (BFSI)"
+  ],
+  "title": "Ms.",
+  "firstName": "ABC",
+  "lastName": "DEF",
+  "nationality": "Indian",
+  "phone": "23435353",
+  "email": "test@test.com",
+  "designation": "Lawyer",
+  "organisation": "Lawyer",
+  "experience": "15",
+  "photograph": {},
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "declarationName": "Prince P"
+}

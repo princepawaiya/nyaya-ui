@@ -1,0 +1,18 @@
+{
+  "applicationNumber": "NM-2026-934534",
+  "submittedAt": "2026-05-01T11:45:34.534Z",
+  "industries": [
+    "Banking & Financial Services (BFSI)"
+  ],
+  "firstName": "Ayush ",
+  "lastName": "Gupta",
+  "nationality": "Indian",
+  "phone": "8798987987",
+  "email": "test@test.com",
+  "designation": "Lawyer",
+  "organisation": "Lawyer",
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "declarationName": "Ayush G"
+}

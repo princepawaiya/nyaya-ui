@@ -1,0 +1,32 @@
+{
+  "applicationNumber": "NM-2026-907155",
+  "submittedAt": "2026-05-01T08:25:07.156Z",
+  "industries": [
+    "Banking & Financial Services (BFSI)",
+    "Fintech & Digital Lending"
+  ],
+  "title": "Mr.",
+  "firstName": "Neha",
+  "lastName": "Agarwal",
+  "dob": "1986-11-30",
+  "nationality": "Indian",
+  "phone": "9810259228",
+  "email": "neha@test.com",
+  "city": "Meerut",
+  "state": "Uttar Pradesh",
+  "designation": "NLP Practitioner",
+  "organisation": "Individual",
+  "experience": "20",
+  "totalArbitrations": "10",
+  "soleArbitrator": "9",
+  "coArbitrator": "1",
+  "presidingArbitrator": "9",
+  "awardsIssued": "8",
+  "casesAsCounsel": "100",
+  "photograph": {},
+  "certificates": {},
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "declarationName": "Neha Agarwal"
+}

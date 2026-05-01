@@ -1,65 +1,891 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useEffect, useState } from "react";
+
+import { motion } from "framer-motion";
+
+import {
+
+  ArrowRight,
+
+  CheckCircle2,
+
+  Clock,
+
+  FileText,
+
+  CreditCard,
+
+  User,
+
+  ShieldCheck,
+
+} from "lucide-react";
+
+import { useRouter } from "next/navigation";
+
+import { ArrowLeft } from "lucide-react";
+
+import Navbar from "@/components/Navbar";
+
+import { ReactNode, ElementType } from "react";
+
+type FormDataType = Record<string, any>;
+
+type SectionProps = {
+  icon: ElementType;
+  title: string;
+  children: ReactNode;
+};
+
+const Section = ({ icon: Icon, title, children }: SectionProps) => {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="bg-white border rounded-2xl shadow-sm p-6 mb-8">
+      <div className="flex items-center gap-3 mb-6">
+        <div className="h-10 w-10 rounded-full bg-[#f3e5e5] flex items-center justify-center">
+          <Icon className="text-[#7a1f1f]" size={20} />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <h3 className="text-xl font-bold text-[#7a1f1f]">{title}</h3>
+      </div>
+      {children}
+    </div>
+  );
+};
+
+type InputProps = {
+  name: string;
+  placeholder?: string;
+  type?: string;
+  value?: any;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+};
+
+const Input = ({
+  name,
+  placeholder,
+  type = "text",
+  value,
+  onChange,
+}: InputProps) => {
+  return (
+    <input
+      name={name}
+      type={type}
+      placeholder={placeholder}
+      value={value ?? ""}
+      onChange={onChange}
+      className="w-full p-3 border border-gray-200 rounded-lg"
+    />
+  );
+};
+
+type SelectProps = {
+
+  name?: string;
+
+  value?: any;
+
+  onChange?: (e: React.ChangeEvent<HTMLSelectElement>) => void;
+
+  children: ReactNode;
+
+};
+
+const Select = ({ name, value, onChange, children }: SelectProps) => {
+  return (
+    <select
+      value={value ?? ""}
+      onChange={onChange}
+      className="w-full p-3 border border-gray-200 rounded-lg bg-white"
+    >
+      {children}
+    </select>
+  );
+};
+
+export default function NyayaMandalEmpanelmentUI() {
+
+  const [screen, setScreen] = useState("landing");
+
+  const router = useRouter();
+
+  const [otherIndustry, setOtherIndustry] = useState(false);
+
+  const [formData, setFormData] = useState<FormDataType>({
+    industries: [],
+  });
+
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("empanelmentForm");
+    if (saved) {
+      setFormData(JSON.parse(saved));
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("empanelmentForm", JSON.stringify(formData));
+  }, [formData]);
+
+  const handleChange = (name: string, value: any) => {
+    setFormData((prev: any) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  const handleApplicationSubmit = async () => {
+    if (loading) return; // prevents double click
+
+    try {
+      if (
+        !formData.firstName ||
+        !formData.email ||
+        !formData.phone ||
+        !formData.declarationTruth ||
+        !formData.declarationConsent
+      ) {
+        alert("Please complete all required fields and accept declarations");
+        return;
+      }
+
+      setLoading(true);
+
+      const formPayload = new FormData();
+
+      // 🔹 append all fields
+      Object.keys(formData).forEach((key) => {
+        const value = formData[key];
+
+        if (value instanceof File) {
+          formPayload.append(key, value);
+        } else if (Array.isArray(value)) {
+          formPayload.append(key, JSON.stringify(value));
+        } else {
+          formPayload.append(key, value ?? "");
+        }
+      });
+
+      const res = await fetch("/api/applications/submit", {
+        method: "POST",
+        body: formPayload,
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        localStorage.setItem("applicationNumber", data.applicationNumber);
+        localStorage.setItem("empanelmentForm", JSON.stringify(formData));
+
+        alert(`Application Submitted!\nApplication No: ${data.applicationNumber}`);
+        router.push("/test");
+      } else {
+        alert("Submission failed");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Error submitting application");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+
+    <div className="min-h-screen bg-gradient-to-br from-[#fff7f5] via-white to-[#f5e9e9] text-[#3b1f1f] font-sans">
+
+      {/* ✅ IAMC STYLE NAVBAR */}
+
+      <Navbar />
+      {screen === "landing" && (
+        <>
+          {/* 🔥 Nyaya Mandal-LEVEL ANNOUNCEMENT BANNER */}
+
+          <section className="w-full bg-gradient-to-r from-[#7a1f1f] to-[#8f2b2b] text-white">
+
+            <div className="relative max-w-7xl mx-auto px-6 py-16">
+
+              {/* LEFT LOGO */}
+
+              <div className="absolute left-10 top-1/2 -translate-y-1/2">
+
+                <div className="bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20 shadow-lg">
+
+                  <img
+
+                    src="/nyaya-mandal-logo.png"
+
+                    alt="Nyaya Mandal"
+
+                    className="h-16 md:h-20 lg:h-24 object-contain"
+
+                  />
+
+                </div>
+
+              </div>
+
+              {/* RIGHT LOGO */}
+
+              <div className="absolute right-10 top-1/2 -translate-y-1/2">
+
+                <div className="bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20 shadow-lg">
+
+                  <img
+
+                    src="/nlu-foundation.png"
+
+                    alt="NLU Foundation"
+
+                    className="h-16 md:h-20 lg:h-24 object-contain"
+
+                  />
+
+                </div>
+
+              </div>
+
+              {/* CENTER CONTENT */}
+
+              <div className="text-center max-w-3xl mx-auto">
+
+                <div className="flex flex-col md:flex-row items-center justify-center gap-3 text-xs md:text-sm uppercase tracking-widest mb-4 opacity-90">
+
+                  <span>Nyaya Mandal</span>
+
+                  <span className="hidden md:inline">•</span>
+
+                  <span>In collaboration with NLU Delhi Foundation</span>
+
+                </div>
+
+                <h1 className="text-4xl md:text-6xl font-extrabold tracking-wide">
+
+                  CALL FOR APPLICATIONS
+
+                </h1>
+
+                <p className="mt-4 text-base md:text-lg font-medium opacity-95">
+
+                  Empanelment of Arbitrators
+
+                </p>
+
+                <p className="mt-2 text-sm md:text-base opacity-85 leading-relaxed">
+
+                  Applications are invited from eligible professionals for empanelment as Arbitrators under the institutional arbitration and online dispute resolution (ODR) framework of Nyaya Mandal.
+
+                </p>
+
+                <div className="mt-6 flex flex-col md:flex-row justify-center items-center gap-4 text-sm">
+
+                  <div className="px-4 py-2 bg-white/10 border border-white/20 rounded-full">
+
+                    Rolling Applications Open
+
+                  </div>
+
+                  <div className="px-4 py-2 bg-white/10 border border-white/20 rounded-full">
+
+                    Assessment-Based Empanelment
+
+                  </div>
+
+                  <div className="px-4 py-2 bg-white/10 border border-white/20 rounded-full">
+
+                    ODR & Institutional Arbitration
+
+                  </div>
+
+                </div>
+
+                <div className="mt-8 flex justify-center gap-4 flex-wrap">
+
+                  <button
+
+                    onClick={() => setScreen("apply")}
+
+                    className="px-6 py-3 bg-white text-[#7a1f1f] font-semibold rounded-xl shadow-md hover:scale-105 transition"
+
+                  >
+
+                    Apply Now
+
+                  </button>
+
+                  <button
+
+                    onClick={() => router.push("/legal-framework")}
+
+                    className="px-6 py-3 border border-white text-white rounded-xl hover:bg-white/10 transition"
+
+                  >
+
+                    View Framework
+
+                  </button>
+                   <a
+
+                    href="/rules.pdf"
+
+                    target="_blank"
+
+                    className="px-6 py-3 border border-white text-white rounded-xl hover:bg-white/10 transition"
+
+                  >
+
+                    View Empanelment Rules
+
+                  </a>
+
+                   <a
+
+                    href="/adr-odr-rules-2026.pdf"
+
+                    target="_blank"
+
+                    className="px-6 py-3 border border-white text-white rounded-xl hover:bg-white/10 transition"
+
+                  >
+
+                    View Nyaya Mandal - ADR ODR Rules 2026
+
+                  </a>
+
+                </div>
+
+                </div>
+
+              </div>
+
+          </section>
+
+          {/* HERO */}
+          <section className="max-w-7xl mx-auto px-6 pt-20 pb-16 grid md:grid-cols-2 gap-12 items-center">
+            <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
+
+              <h2 className="text-5xl font-extrabold text-[#7a1f1f]">
+                Empanelment of Arbitrators
+              </h2>
+
+              <p className="mt-6 text-lg text-gray-700 leading-relaxed max-w-xl">
+                <strong>Nyaya Mandal</strong> is an institutional arbitration, mediation, and online dispute resolution (ODR) platform developed in collaboration with the 
+                <strong> National Law University Delhi Foundation</strong>.
+              </p>
+
+              <p className="mt-4 text-gray-600 max-w-xl">
+                The platform aims to build a structured, technology-enabled and institutionally governed dispute resolution ecosystem in India, with a focus on efficiency, accessibility, and integrity of proceedings.
+                Applicants seeking empanelment as Arbitrators shall be required to undergo and successfully clear an objective assessment based on arbitration law, institutional rules, and dispute resolution principles, as part of the empanelment process.
+              </p>
+
+              <div className="mt-6 text-gray-700 max-w-xl">
+                <p className="font-semibold text-[#7a1f1f] mb-2">
+                  Empanelment Assessment Overview
+                </p>
+
+                <ul className="list-disc pl-5 space-y-1 text-sm">
+                  <li>Duration: 20 Minutes</li>
+                  <li>Format: Objective (MCQs)</li>
+                  <li>Total Questions: 20</li>
+                  <li>Qualifying Criteria: Minimum 16 correct responses</li>
+                  <li>Assessment Fee: ₹750</li>
+                </ul>
+              </div>
+
+              <div className="mt-10 flex gap-4">
+                <button
+                  onClick={() => setScreen("apply")}
+                  className="px-6 py-3 bg-gradient-to-r from-[#7a1f1f] to-[#d94c4c] text-white rounded-xl flex items-center gap-2"
+                >
+                  Apply for Empanelment <ArrowRight size={16} />
+                </button>
+
+                <button
+                  onClick={() => router.push("/legal-framework")}
+                  className="px-6 py-3 border border-[#7a1f1f] text-[#7a1f1f] rounded-xl"
+                >
+                  View Framework
+                </button>
+              </div>
+            </motion.div>
+
+            {/* INFO */}
+            <div className="grid grid-cols-2 gap-6">
+              {[
+                { icon: Clock, title: "20 Minutes" },
+                { icon: FileText, title: "20 MCQs" },
+                { icon: CheckCircle2, title: "16 Required" },
+                { icon: CreditCard, title: "₹750" },
+              ].map((item, i) => (
+                <div key={i} className="bg-white p-6 rounded-xl border">
+                  <item.icon className="text-[#7a1f1f]" />
+                  <h3 className="mt-4 font-bold">{item.title}</h3>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* EXPLORE */}
+          <section className="py-16 border-y">
+            <div className="max-w-5xl mx-auto text-center">
+              <h2 className="text-3xl font-bold text-[#7a1f1f] mb-10">
+                Explore Nyaya Mandal
+              </h2>
+
+              <div className="grid md:grid-cols-3 gap-8">
+                <div className="bg-white p-6 border rounded-xl">
+                  <button onClick={() => router.push("/why-nyaya-mandal")}>
+                    Why Nyaya Mandal →
+                  </button>
+                </div>
+
+                <div className="bg-white p-6 border rounded-xl">
+                  <button onClick={() => router.push("/legal-framework")}>
+                    Legal Framework →
+                  </button>
+                </div>
+
+                <div className="bg-white p-6 border rounded-xl">
+                  <button onClick={() => router.push("/eligibility")}>
+                    Eligibility →
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+          </>
+          )}
+
+      {screen === "apply" && (
+        <section>
+
+        {/* APPLY */}
+
+          {/* HEADER */}
+          <div className="mb-6">
+            <button
+              onClick={() => setScreen("landing")}
+              className="flex items-center gap-2 text-sm text-gray-600 hover:text-[#7a1f1f]"
+            >
+              <ArrowLeft size={16} />
+              Back
+            </button>
+          </div>
+          <div className="mb-10">
+            <p className="text-sm text-gray-500">Online Application Form</p>
+            <h2 className="text-4xl font-bold text-[#7a1f1f] mt-2">
+              Arbitrator Empanelment Application
+            </h2>
+            <p className="text-gray-600 mt-4 max-w-3xl">
+              Please complete all required details. Submission of this application does not guarantee empanelment. Nyaya Mandal reserves the right to evaluate, classify, or reject applications.
+            </p>
+          </div>
+
+          {/* PERSONAL DETAILS */}
+          <Section icon={User} title="1. Personal Details">
+            <div className="grid md:grid-cols-3 gap-5">
+              <Select
+                name="title"
+                value={formData.title}
+                onChange={(e) => handleChange("title", e.target.value)}
+              >
+                <option value="">Title</option>
+                <option>Mr.</option>
+                <option>Ms.</option>
+                <option>Dr.</option>
+                <option>Prof.</option>
+                <option>Retd. Justice</option>
+              </Select>
+
+              <Input name="firstName" placeholder="First Name *"
+                value={formData.firstName}
+                onChange={(e) => handleChange("firstName", e.target.value)}
+              />
+
+              <Input name="lastName" placeholder="Last Name *"
+                value={formData.lastName}
+                onChange={(e) => handleChange("lastName", e.target.value)}
+              />
+
+              <Input name="dob" type="date"
+                value={formData.dob}
+                onChange={(e) => handleChange("dob", e.target.value)}
+              />
+
+              <Input name="nationality" placeholder="Nationality *"
+                value={formData.nationality}
+                onChange={(e) => handleChange("nationality", e.target.value)}
+              />
+
+              <Input name="phone" placeholder="Mobile Number *"
+                value={formData.phone}
+                onChange={(e) => handleChange("phone", e.target.value)}
+              />
+
+              <Input name="email" type="email" placeholder="Email Address *"
+                value={formData.email}
+                onChange={(e) => handleChange("email", e.target.value)}
+              />
+
+              <Input name="city" placeholder="City"
+                value={formData.city}
+                onChange={(e) => handleChange("city", e.target.value)}
+              />
+
+              <Input name="state" placeholder="State"
+                value={formData.state}
+                onChange={(e) => handleChange("state", e.target.value)}
+              />
+            </div>
+          </Section>
+
+          {/* PROFESSIONAL DETAILS */}
+          <Section icon={FileText} title="2. Professional Information">
+            <div className="grid md:grid-cols-2 gap-5">
+              <Input name="designation" placeholder="Current Designation *"
+                value={formData.designation}
+                onChange={(e) => handleChange("designation", e.target.value)}
+              />
+
+              <Input name="organisation" placeholder="Organisation / Firm *"
+                value={formData.organisation}
+                onChange={(e) => handleChange("organisation", e.target.value)}
+              />
+
+              <Input name="experience" type="number" placeholder="Years of Experience *"
+                value={formData.experience}
+                onChange={(e) => handleChange("experience", e.target.value)}
+              />
+
+              <Input name="specialization" placeholder="Area of Specialization"
+                value={formData.specialization}
+                onChange={(e) => handleChange("specialization", e.target.value)}
+              />
+            </div>
+
+            <div className="mt-5">
+              <textarea
+                className="w-full min-h-[120px] p-3 border rounded-lg"
+                value={formData.experienceSummary || ""}
+                onChange={(e) => handleChange("experienceSummary", e.target.value)}
+                placeholder="Professional Experience Summary (Max 500 words)"
+              />
+            </div>
+          </Section>
+
+          {/* ARBITRATION EXPERIENCE */}
+          <Section icon={CheckCircle2} title="3. Arbitration Experience">
+            <div className="grid md:grid-cols-3 gap-5">
+              <Input
+                name="totalArbitrations"
+                type="number"
+                placeholder="Total Arbitrations Handled"
+                value={formData.totalArbitrations}
+                onChange={(e) => handleChange("totalArbitrations", e.target.value)}
+              />
+
+              <Input
+                name="soleArbitrator"
+                type="number"
+                placeholder="Cases as Sole Arbitrator"
+                value={formData.soleArbitrator}
+                onChange={(e) => handleChange("soleArbitrator", e.target.value)}
+              />
+
+              <Input
+                name="coArbitrator"
+                type="number"
+                placeholder="Cases as Co-Arbitrator"
+                value={formData.coArbitrator}
+                onChange={(e) => handleChange("coArbitrator", e.target.value)}
+              />
+
+              <Input
+                name="presidingArbitrator"
+                type="number"
+                placeholder="Cases as Presiding Arbitrator"
+                value={formData.presidingArbitrator}
+                onChange={(e) => handleChange("presidingArbitrator", e.target.value)}
+              />
+
+              <Input
+                name="awardsIssued"
+                type="number"
+                placeholder="Awards Issued"
+                value={formData.awardsIssued}
+                onChange={(e) => handleChange("awardsIssued", e.target.value)}
+              />
+
+              <Input
+                name="casesAsCounsel"
+                type="number"
+                placeholder="Cases as Counsel"
+                value={formData.casesAsCounsel}
+                onChange={(e) => handleChange("casesAsCounsel", e.target.value)}
+              />
+            </div>
+
+            <div className="mt-5 grid md:grid-cols-2 gap-5">
+              <textarea
+                value={formData.domesticArbitration || ""}
+                onChange={(e) => handleChange("domesticArbitration", e.target.value)}
+                className="p-3 border rounded-lg"
+                placeholder="Domestic Arbitration Experience"
+              />
+
+              <textarea
+                value={formData.internationalArbitration || ""}
+                onChange={(e) => handleChange("internationalArbitration", e.target.value)}
+                className="p-3 border rounded-lg"
+                placeholder="International Arbitration Experience"
+              />
+            </div>
+          </Section>
+
+          {/* EXPERTISE */}
+          <Section icon={Clock} title="4. Areas of Expertise">
+            <div className="grid md:grid-cols-2 gap-5">
+
+              <Input name="primaryExpertise"
+                value={formData.primaryExpertise}
+                onChange={(e) => handleChange("primaryExpertise", e.target.value)}
+              />
+
+              <Input name="secondaryExpertise"
+                value={formData.secondaryExpertise}
+                onChange={(e) => handleChange("secondaryExpertise", e.target.value)}
+              />
+
+              {/* INDUSTRY EXPERTISE */}
+              <div className="md:col-span-2">
+                <p className="text-sm font-medium text-[#7a1f1f] mb-3">
+                  Industry Expertise
+                </p>
+
+                <div className="grid md:grid-cols-2 gap-3 text-sm">
+
+                  {[
+                    "Banking & Financial Services (BFSI)",
+                    "Fintech & Digital Lending",
+                    "Infrastructure & Construction",
+                    "Real Estate & Property",
+                    "Energy & Power",
+                    "Oil & Gas",
+                    "Telecommunications",
+                    "Information Technology (IT) & Software",
+                    "E-commerce & Digital Platforms",
+                    "Consumer Disputes",
+                    "MSME & Commercial Contracts",
+                    "Insurance",
+                    "Securities & Capital Markets",
+                    "Insolvency & Bankruptcy",
+                    "Employment & Labour",
+                    "Intellectual Property (IPR)",
+                    "International Trade & Cross-border Disputes",
+                    "Logistics & Supply Chain",
+                    "Healthcare & Pharmaceuticals",
+                    "Education & EdTech",
+                    "Government Contracts & Public Procurement",
+                    "Maritime & Shipping",
+                    "Aviation",
+                    "Media & Entertainment",
+                    "Environment & Sustainability",
+                  ].map((industry) => (
+                    <label key={industry} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="accent-[#7a1f1f]"
+                        onChange={(e) => {
+                          const existing = formData.industries || [];
+
+                          if (e.target.checked) {
+                            handleChange("industries", [...existing, industry]);
+                          } else {
+                            handleChange(
+                              "industries",
+                              existing.filter((i: string) => i !== industry)
+                            );
+                          }
+                        }}
+                      />
+                      <span>{industry}</span>
+                    </label>
+                  ))}
+
+                  {/* OTHER */}
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="accent-[#7a1f1f]"
+                      onChange={(e) => setOtherIndustry(e.target.checked)}
+                    />
+                    <span>Other (Specify)</span>
+                  </label>
+                </div>
+
+                {otherIndustry && (
+                  <input
+                    type="text"
+                    placeholder="Please specify other industry"
+                    className="mt-4 w-full p-3 border border-gray-200 rounded-lg"
+                    value={formData.otherIndustry || ""}
+                    onChange={(e) => handleChange("otherIndustry", e.target.value)}
+                  />
+                )}
+              </div>
+
+              {/* PANEL SELECTION */}
+              <Select
+                name="panel"
+                value={formData.panel}
+                onChange={(e) => handleChange("panel", e.target.value)}
+              >
+                <option value="">Select Panel Applied For</option>
+                <option>Arbitrator above 15 years professional experience</option>
+                <option>Arbitrator less than 15 years</option>
+                <option>Mediator</option>
+              </Select>
+
+            </div>
+          </Section>
+
+          {/* DOCUMENTS */}
+          <Section icon={CreditCard} title="5. Upload Documents">
+            <div className="grid md:grid-cols-2 gap-5">
+              {[
+                { key: "photograph", label: "Photograph" },
+                { key: "cv", label: "CV" },
+                { key: "certificates", label: "Qualification Certificates" },
+                { key: "writingSample", label: "Writing Sample / Award" },
+                { key: "reference1", label: "Reference 1" },
+                { key: "reference2", label: "Reference 2" },
+              ].map((doc) => (
+                <div
+                  key={doc.key}
+                  className="border border-dashed p-6 text-center rounded-xl bg-[#fffafa]"
+                >
+                  <p className="font-medium">{doc.label}</p>
+
+                  <input
+                    type="file"
+                    className="mt-3 block w-full text-sm"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        handleChange(doc.key, file);
+                      }
+                    }}
+                  />
+
+                  {formData[doc.key] && (
+                    <p className="text-xs text-green-600 mt-2">
+                      {formData[doc.key].name}
+                    </p>
+                  )}
+
+                  <p className="text-xs text-gray-400 mt-1">
+                    PDF / DOC / JPG
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          {/* DECLARATION */}
+          <Section icon={ShieldCheck} title="6. Declaration & Consent">
+            <div className="space-y-4 text-sm text-gray-600">
+
+              <label className="flex gap-3">
+                <input
+                  type="checkbox"
+                  onChange={(e) => handleChange("declarationTruth", e.target.checked)}
+                />
+                I declare that all information is true and correct.
+              </label>
+
+              <label className="flex gap-3">
+                <input
+                  type="checkbox"
+                  onChange={(e) => handleChange("declarationDiscretion", e.target.checked)}
+                />
+                I understand empanelment is subject to institutional discretion.
+              </label>
+
+              <label className="flex gap-3">
+                <input
+                  type="checkbox"
+                  onChange={(e) => handleChange("declarationConsent", e.target.checked)}
+                />
+                I consent to verification and use of my data.
+              </label>
+
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-5 mt-6">
+              <Input
+                name="declarationName"
+                placeholder="Enter your full name (acts as digital signature)"
+                value={formData.declarationName}
+                onChange={(e) => handleChange("declarationName", e.target.value)}
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                This will be treated as your electronic signature.
+              </p>
+
+              <Input
+                name="declarationDate"
+                type="date"
+                value={formData.declarationDate}
+                onChange={(e) => handleChange("declarationDate", e.target.value)}
+              />
+            </div>
+          </Section>
+
+          {/* FEE BLOCK */}
+          <div className="bg-white border rounded-2xl p-6 flex justify-between items-center shadow-sm">
+            <div>
+              <h3 className="font-bold text-[#7a1f1f]">
+                Processing Fee
+              </h3>
+              <p className="text-sm text-gray-500">
+                Non-refundable assessment fee
+              </p>
+            </div>
+            <div className="text-2xl font-bold text-[#7a1f1f]">
+              ₹750
+            </div>
+          </div>
+
+          {/* BUTTONS */}
+          <div className="mt-10 flex gap-4">
+            <button className="px-6 py-3 border border-[#7a1f1f] text-[#7a1f1f] rounded-xl">
+              Save Draft
+            </button>
+
+            <button
+              onClick={() => {
+                const confirmSubmit = window.confirm(
+                  "⚠️ Final Submission Warning\n\n" +
+                  "Once submitted, this application cannot be edited.\n\n" +
+                  "Please verify:\n" +
+                  "• All form details are correct\n" +
+                  "• Documents are properly uploaded\n\n" +
+                  "Do you want to proceed?"
+                );
+
+                if (confirmSubmit) {
+                  handleApplicationSubmit();
+                }
+              }}
+              className="px-6 py-3 bg-gradient-to-r from-[#7a1f1f] to-[#d94c4c] text-white rounded-xl shadow-lg"
+            >
+              {loading ? "Submitting..." : "Submit & Proceed to Assessment"}
+            </button>
+          </div>
+
+        </section>
+        )}
     </div>
   );
 }

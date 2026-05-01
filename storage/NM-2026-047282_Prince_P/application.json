@@ -1,0 +1,21 @@
+{
+  "applicationNumber": "NM-2026-047282",
+  "submittedAt": "2026-05-01T10:24:07.283Z",
+  "industries": [
+    "Banking & Financial Services (BFSI)"
+  ],
+  "title": "Mr.",
+  "firstName": "Prince",
+  "lastName": "P",
+  "nationality": "Indian",
+  "phone": "9810259228",
+  "designation": "Advocate",
+  "organisation": "Individual",
+  "experience": "15",
+  "specialization": "Arbitration",
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "declarationName": "Prince P",
+  "email": "prince@test.com"
+}

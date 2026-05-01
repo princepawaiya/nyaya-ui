@@ -1,0 +1,24 @@
+{
+  "applicationNumber": "NM-2026-795213",
+  "submittedAt": "2026-05-01T11:59:55.214Z",
+  "industries": [
+    "Energy & Power",
+    "Telecommunications",
+    "E-commerce & Digital Platforms"
+  ],
+  "title": "Prof.",
+  "firstName": "Amazad Ali ",
+  "lastName": "Khan Singh",
+  "nationality": "Indian",
+  "phone": "8798798798",
+  "email": "test@test.com",
+  "designation": "Lawyer",
+  "organisation": "Lawyer",
+  "photograph": {},
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "declarationName": "AMZAD ALI",
+  "certificates": {},
+  "reference1": {}
+}

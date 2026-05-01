@@ -1,0 +1,21 @@
+{
+  "applicationNumber": "NM-2026-759653",
+  "submittedAt": "2026-05-01T11:42:39.653Z",
+  "industries": [
+    "Banking & Financial Services (BFSI)"
+  ],
+  "title": "Dr.",
+  "firstName": "Ayush",
+  "lastName": "Gupta",
+  "nationality": "Indian",
+  "phone": "23298987",
+  "email": "test@test.com",
+  "designation": "Lawyer",
+  "organisation": "Lawyer",
+  "experience": "15",
+  "panel": "Arbitrator above 15 years professional experience",
+  "declarationTruth": true,
+  "declarationDiscretion": true,
+  "declarationConsent": true,
+  "declarationName": "Ayush G"
+}
