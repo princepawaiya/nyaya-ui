@@ -116,6 +116,7 @@ export default function SamanjasyaEmpanelmentUI() {
   });
 
   const loading = false;
+  const accepted = ["declarationTruth", "declarationDiscretion", "declarationConsent", "rulesAccepted"].every(key => formData[key] === true) && Boolean(formData.declarationName?.trim()) && Boolean(formData.declarationDate);
 
   const handleChange = (name: string, value: any) => {
     setFormData((prev: any) => ({
@@ -125,7 +126,7 @@ export default function SamanjasyaEmpanelmentUI() {
   };
 
   const handleApplicationSubmit = () => {
-    alert("Illustrative application form — no information is being submitted.");
+    alert("Demo acceptance complete. No information has been transmitted or recorded.");
   };
 
   return (
@@ -219,7 +220,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <div className="px-4 py-2 bg-white/10 border border-white/20 rounded-full">
 
-                    Rolling Applications Open
+                    Preview — Applications Not Open
 
                   </div>
 
@@ -247,7 +248,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   >
 
-                    Apply Now
+                    Preview Application
 
                   </button>
 
@@ -355,7 +356,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   onClick={() => setScreen("apply")}
                   className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl flex items-center gap-2"
                 >
-                  Apply for Empanelment <ArrowRight size={16} />
+                  Preview Application <ArrowRight size={16} />
                 </button>
 
                 <button
@@ -758,6 +759,7 @@ export default function SamanjasyaEmpanelmentUI() {
               <label className="flex gap-3">
                 <input
                   type="checkbox"
+                  checked={formData.declarationTruth === true}
                   onChange={(e) => handleChange("declarationTruth", e.target.checked)}
                 />
                 I declare that all information is true and correct.
@@ -766,6 +768,7 @@ export default function SamanjasyaEmpanelmentUI() {
               <label className="flex gap-3">
                 <input
                   type="checkbox"
+                  checked={formData.declarationDiscretion === true}
                   onChange={(e) => handleChange("declarationDiscretion", e.target.checked)}
                 />
                 I understand empanelment is subject to institutional discretion.
@@ -774,6 +777,7 @@ export default function SamanjasyaEmpanelmentUI() {
               <label className="flex gap-3">
                 <input
                   type="checkbox"
+                  checked={formData.declarationConsent === true}
                   onChange={(e) => handleChange("declarationConsent", e.target.checked)}
                 />
                 I acknowledge that I have read and understood the Privacy Notice and expressly consent to the collection, verification, retention and processing of my personal information and documents for the specified empanelment and institutional administration purposes.
@@ -785,12 +789,12 @@ export default function SamanjasyaEmpanelmentUI() {
             <div className="grid md:grid-cols-2 gap-5 mt-6">
               <Input
                 name="declarationName"
-                placeholder="Enter your full name (acts as digital signature)"
+                placeholder="Enter a fictional full name"
                 value={formData.declarationName}
                 onChange={(e) => handleChange("declarationName", e.target.value)}
               />
               <p className="text-xs text-gray-500 mt-1">
-                This will be treated as your electronic signature.
+                For demonstration only; no signature or acceptance is recorded.
               </p>
 
               <Input
@@ -824,7 +828,7 @@ export default function SamanjasyaEmpanelmentUI() {
             </button>
 
             <button
-              disabled={true}
+              disabled={!accepted}
               onClick={() => {
                 const confirmSubmit = window.confirm(
                   "⚠️ Final Submission Warning\n\n" +
@@ -839,9 +843,9 @@ export default function SamanjasyaEmpanelmentUI() {
                   handleApplicationSubmit();
                 }
               }}
-              className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl shadow-lg"
+              className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Submitting..." : "Submission unavailable in preview"}
+              {loading ? "Submitting..." : "Confirm Acceptance (Demo)"}
             </button>
           </div>
 
