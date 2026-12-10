@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { fetchPolicyVersions, type PolicyVersions } from "@/lib/application-client";
 
 import { motion } from "framer-motion";
 
@@ -115,6 +116,12 @@ export default function SamanjasyaEmpanelmentUI() {
     industries: [],
   });
 
+  const [policies, setPolicies] = useState<PolicyVersions | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetchPolicyVersions().then(value => { if (active) { setPolicies(value); setFormData(prev => ({...prev, rulesAccepted:false, declarationConsent:false})); } }).catch(() => { if (active) setPolicies(null); });
+    return () => { active = false; };
+  }, []);
   const loading = false;
   const accepted = ["declarationTruth", "declarationDiscretion", "declarationConsent", "rulesAccepted"].every(key => formData[key] === true) && Boolean(formData.declarationName?.trim()) && Boolean(formData.declarationDate);
 
@@ -762,7 +769,7 @@ export default function SamanjasyaEmpanelmentUI() {
           {/* DECLARATION */}
           <Section icon={ShieldCheck} title="6. Declaration & Consent">
             <h4 className="font-semibold mb-3">Applicant's Acceptance and Confirmation</h4>
-            <p className="mb-4 text-sm text-gray-600">Illustrative application form — no information is being submitted. Privacy Notice pending institutional approval. Please use fictional information only. <a href="/privacy-notice" className="underline">View draft Privacy Notice</a>.</p>
+            <p className="mb-4 text-sm text-gray-600">Illustrative application form — no information is being submitted. Please use fictional information only. {policies ? <a href={policies.privacy.url} target="_blank" rel="noopener noreferrer" className="underline">View approved Privacy Notice ({policies.privacy.version})</a> : <a href="/privacy-notice" className="underline">View draft Privacy Notice — approval pending</a>}.</p>
             <div className="space-y-4 text-sm text-gray-600">
 
               <label className="flex gap-3">
@@ -794,7 +801,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
             </div>
 
-            <label className="flex gap-3 mt-4 text-sm"><input type="checkbox" checked={!!formData.rulesAccepted} onChange={(e) => handleChange("rulesAccepted", e.target.checked)} /><span>I confirm that I have read, understood and accepted the <a href="/empanelment-rules-2026.pdf" target="_blank" rel="noopener noreferrer" className="underline">Samanjasya ODR Empanelment Rules, 2026</a>, and agree to be bound by the provisions thereof.</span></label>
+            <label className="flex gap-3 mt-4 text-sm"><input type="checkbox" checked={!!formData.rulesAccepted} onChange={(e) => handleChange("rulesAccepted", e.target.checked)} /><span>I confirm that I have read, understood and accepted the <a href={policies?.rules.url ?? "/empanelment-rules-2026.pdf"} target="_blank" rel="noopener noreferrer" className="underline">Samanjasya ODR Empanelment Rules, 2026</a>, and agree to be bound by the provisions thereof.</span></label>
             <div className="grid md:grid-cols-2 gap-5 mt-6">
               <Input
                 name="declarationName"
