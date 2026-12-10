@@ -234,7 +234,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <img
 
-                    src="/nlu-foundation.png"
+                    src="/NLUD-Foundation-Logo.jpg"
 
                     alt="NLU Foundation"
 
@@ -327,7 +327,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   </button>
                    <a
 
-                    href="/rules.pdf"
+                    href="/empanelment-rules-2026.pdf"
 
                     target="_blank"
 
@@ -341,7 +341,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                    <a
 
-                    href="/adr-odr-rules-2026.pdf"
+                    href="/odr-rules-2026.pdf"
 
                     target="_blank"
 
@@ -359,6 +359,26 @@ export default function SamanjasyaEmpanelmentUI() {
 
               </div>
 
+          </section>
+
+          <section className="max-w-7xl mx-auto px-6 py-12">
+            <h2 className="text-3xl font-bold mb-6">Institutional Rules &amp; Governance</h2>
+            <div className="grid md:grid-cols-3 gap-5">
+              {[
+                ["Empanelment Rules, 2026", "/empanelment-rules-2026.pdf"],
+                ["Arbitration, Mediation & ODR Rules, 2026", "/odr-rules-2026.pdf"],
+                ["Governance Council Rules, 2026", "/governance-council-rules-2026.pdf"],
+              ].map(([title, url]) => (
+                <article key={url} className="bg-white border border-[#d9c49b] rounded-xl p-6">
+                  <FileText size={24} className="text-[#102b40] mb-4" />
+                  <h3 className="font-bold mb-4">{title}</h3>
+                  <div className="flex flex-wrap gap-4 text-sm font-semibold">
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="underline">View PDF</a>
+                    <a href={url} download className="underline">Download PDF</a>
+                  </div>
+                </article>
+              ))}
+            </div>
           </section>
 
           {/* HERO */}
