@@ -1,0 +1,8 @@
+BEGIN;
+CREATE TABLE applications (id uuid PRIMARY KEY, reference text UNIQUE NOT NULL, applicant_data jsonb NOT NULL CHECK (jsonb_typeof(applicant_data) = 'object'), status text NOT NULL DEFAULT 'received', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE application_documents (id uuid PRIMARY KEY, application_id uuid NOT NULL REFERENCES applications(id), category text NOT NULL CHECK (category IN ('photograph','cv','certificates','writingSample','reference1','reference2')), storage_key text UNIQUE NOT NULL, media_type text NOT NULL, byte_count bigint NOT NULL CHECK (byte_count > 0), sha256 text NOT NULL CHECK (sha256 ~ '^[a-f0-9]{64}$'), UNIQUE(application_id,category));
+CREATE TABLE application_acceptances (application_id uuid PRIMARY KEY REFERENCES applications(id), accepted_at timestamptz NOT NULL DEFAULT now(), applicant_name text NOT NULL, declaration_date date NOT NULL, rules_version text NOT NULL, rules_sha256 text NOT NULL, privacy_version text NOT NULL, privacy_sha256 text NOT NULL, acceptance_text jsonb NOT NULL, truth_accepted boolean NOT NULL CHECK (truth_accepted), discretion_accepted boolean NOT NULL CHECK (discretion_accepted), rules_accepted boolean NOT NULL CHECK (rules_accepted), privacy_accepted boolean NOT NULL CHECK (privacy_accepted));
+CREATE TABLE application_audit (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, application_id uuid NOT NULL REFERENCES applications(id), actor_id text NOT NULL, event_type text NOT NULL, occurred_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX application_audit_lookup ON application_audit(application_id,occurred_at);
+REVOKE ALL ON applications, application_documents, application_acceptances, application_audit FROM PUBLIC;
+COMMIT;
