@@ -42,10 +42,10 @@ const Section = ({ icon: Icon, title, children }: SectionProps) => {
   return (
     <div className="bg-white border rounded-2xl shadow-sm p-6 mb-8">
       <div className="flex items-center gap-3 mb-6">
-        <div className="h-10 w-10 rounded-full bg-[#f3e5e5] flex items-center justify-center">
-          <Icon className="text-[#7a1f1f]" size={20} />
+        <div className="h-10 w-10 rounded-full bg-[#f4ead5] flex items-center justify-center">
+          <Icon className="text-[#102b40]" size={20} />
         </div>
-        <h3 className="text-xl font-bold text-[#7a1f1f]">{title}</h3>
+        <h3 className="text-xl font-bold text-[#102b40]">{title}</h3>
       </div>
       {children}
     </div>
@@ -103,7 +103,7 @@ const Select = ({ name, value, onChange, children }: SelectProps) => {
   );
 };
 
-export default function NyayaMandalEmpanelmentUI() {
+export default function SamanjasyaEmpanelmentUI() {
 
   const [screen, setScreen] = useState("landing");
 
@@ -193,16 +193,16 @@ export default function NyayaMandalEmpanelmentUI() {
 
   return (
 
-    <div className="min-h-screen bg-gradient-to-br from-[#fff7f5] via-white to-[#f5e9e9] text-[#3b1f1f] font-sans">
+    <div className="min-h-screen bg-gradient-to-br from-[#faf7ef] via-white to-[#f4ead5] text-[#102b40] font-sans">
 
       {/* ✅ IAMC STYLE NAVBAR */}
 
       <Navbar />
       {screen === "landing" && (
         <>
-          {/* 🔥 Nyaya Mandal-LEVEL ANNOUNCEMENT BANNER */}
+          {/* 🔥 Samanjasya ODR-LEVEL ANNOUNCEMENT BANNER */}
 
-          <section className="w-full bg-gradient-to-r from-[#7a1f1f] to-[#8f2b2b] text-white">
+          <section className="w-full bg-gradient-to-r from-[#102b40] to-[#23465c] text-white">
 
             <div className="relative max-w-7xl mx-auto px-6 py-16">
 
@@ -216,7 +216,7 @@ export default function NyayaMandalEmpanelmentUI() {
 
                     src="/nyaya-mandal-logo.png"
 
-                    alt="Nyaya Mandal"
+                    alt="Samanjasya ODR"
 
                     className="h-16 md:h-20 lg:h-24 object-contain"
 
@@ -252,11 +252,11 @@ export default function NyayaMandalEmpanelmentUI() {
 
                 <div className="flex flex-col md:flex-row items-center justify-center gap-3 text-xs md:text-sm uppercase tracking-widest mb-4 opacity-90">
 
-                  <span>Nyaya Mandal</span>
+                  <span>Samanjasya ODR</span>
 
                   <span className="hidden md:inline">•</span>
 
-                  <span>In collaboration with NLU Delhi Foundation</span>
+                  <span>In collaboration with National Law University, Delhi · Incubated under the aegis of NLU Delhi Foundation</span>
 
                 </div>
 
@@ -274,7 +274,7 @@ export default function NyayaMandalEmpanelmentUI() {
 
                 <p className="mt-2 text-sm md:text-base opacity-85 leading-relaxed">
 
-                  Applications are invited from eligible professionals for empanelment as Arbitrators under the institutional arbitration and online dispute resolution (ODR) framework of Nyaya Mandal.
+                  Applications are invited from eligible professionals for empanelment as Arbitrators under the institutional arbitration and online dispute resolution (ODR) framework of Samanjasya ODR.
 
                 </p>
 
@@ -306,7 +306,7 @@ export default function NyayaMandalEmpanelmentUI() {
 
                     onClick={() => setScreen("apply")}
 
-                    className="px-6 py-3 bg-white text-[#7a1f1f] font-semibold rounded-xl shadow-md hover:scale-105 transition"
+                    className="px-6 py-3 bg-white text-[#102b40] font-semibold rounded-xl shadow-md hover:scale-105 transition"
 
                   >
 
@@ -349,7 +349,7 @@ export default function NyayaMandalEmpanelmentUI() {
 
                   >
 
-                    View Nyaya Mandal - ADR ODR Rules 2026
+                    View Samanjasya ODR - ADR ODR Rules 2026
 
                   </a>
 
@@ -365,13 +365,13 @@ export default function NyayaMandalEmpanelmentUI() {
           <section className="max-w-7xl mx-auto px-6 pt-20 pb-16 grid md:grid-cols-2 gap-12 items-center">
             <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
 
-              <h2 className="text-5xl font-extrabold text-[#7a1f1f]">
+              <h2 className="text-5xl font-extrabold text-[#102b40]">
                 Empanelment of Arbitrators
               </h2>
 
               <p className="mt-6 text-lg text-gray-700 leading-relaxed max-w-xl">
-                <strong>Nyaya Mandal</strong> is an institutional arbitration, mediation, and online dispute resolution (ODR) platform developed in collaboration with the 
-                <strong> National Law University Delhi Foundation</strong>.
+                <strong>Samanjasya ODR</strong> is an institutional arbitration, mediation, and online dispute resolution (ODR) institution working in collaboration with 
+                <strong> National Law University, Delhi</strong>, and incubated under the aegis of NLU Delhi Foundation.
               </p>
 
               <p className="mt-4 text-gray-600 max-w-xl">
@@ -380,7 +380,7 @@ export default function NyayaMandalEmpanelmentUI() {
               </p>
 
               <div className="mt-6 text-gray-700 max-w-xl">
-                <p className="font-semibold text-[#7a1f1f] mb-2">
+                <p className="font-semibold text-[#102b40] mb-2">
                   Empanelment Assessment Overview
                 </p>
 
@@ -396,14 +396,14 @@ export default function NyayaMandalEmpanelmentUI() {
               <div className="mt-10 flex gap-4">
                 <button
                   onClick={() => setScreen("apply")}
-                  className="px-6 py-3 bg-gradient-to-r from-[#7a1f1f] to-[#d94c4c] text-white rounded-xl flex items-center gap-2"
+                  className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl flex items-center gap-2"
                 >
                   Apply for Empanelment <ArrowRight size={16} />
                 </button>
 
                 <button
                   onClick={() => router.push("/legal-framework")}
-                  className="px-6 py-3 border border-[#7a1f1f] text-[#7a1f1f] rounded-xl"
+                  className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl"
                 >
                   View Framework
                 </button>
@@ -419,7 +419,7 @@ export default function NyayaMandalEmpanelmentUI() {
                 { icon: CreditCard, title: "₹750" },
               ].map((item, i) => (
                 <div key={i} className="bg-white p-6 rounded-xl border">
-                  <item.icon className="text-[#7a1f1f]" />
+                  <item.icon className="text-[#102b40]" />
                   <h3 className="mt-4 font-bold">{item.title}</h3>
                 </div>
               ))}
@@ -429,14 +429,14 @@ export default function NyayaMandalEmpanelmentUI() {
           {/* EXPLORE */}
           <section className="py-16 border-y">
             <div className="max-w-5xl mx-auto text-center">
-              <h2 className="text-3xl font-bold text-[#7a1f1f] mb-10">
-                Explore Nyaya Mandal
+              <h2 className="text-3xl font-bold text-[#102b40] mb-10">
+                Explore Samanjasya ODR
               </h2>
 
               <div className="grid md:grid-cols-3 gap-8">
                 <div className="bg-white p-6 border rounded-xl">
                   <button onClick={() => router.push("/why-nyaya-mandal")}>
-                    Why Nyaya Mandal →
+                    Why Samanjasya ODR →
                   </button>
                 </div>
 
@@ -466,7 +466,7 @@ export default function NyayaMandalEmpanelmentUI() {
           <div className="mb-6">
             <button
               onClick={() => setScreen("landing")}
-              className="flex items-center gap-2 text-sm text-gray-600 hover:text-[#7a1f1f]"
+              className="flex items-center gap-2 text-sm text-gray-600 hover:text-[#102b40]"
             >
               <ArrowLeft size={16} />
               Back
@@ -474,11 +474,11 @@ export default function NyayaMandalEmpanelmentUI() {
           </div>
           <div className="mb-10">
             <p className="text-sm text-gray-500">Online Application Form</p>
-            <h2 className="text-4xl font-bold text-[#7a1f1f] mt-2">
+            <h2 className="text-4xl font-bold text-[#102b40] mt-2">
               Arbitrator Empanelment Application
             </h2>
             <p className="text-gray-600 mt-4 max-w-3xl">
-              Please complete all required details. Submission of this application does not guarantee empanelment. Nyaya Mandal reserves the right to evaluate, classify, or reject applications.
+              Please complete all required details. Submission of this application does not guarantee empanelment. Samanjasya ODR reserves the right to evaluate, classify, or reject applications.
             </p>
           </div>
 
@@ -659,7 +659,7 @@ export default function NyayaMandalEmpanelmentUI() {
 
               {/* INDUSTRY EXPERTISE */}
               <div className="md:col-span-2">
-                <p className="text-sm font-medium text-[#7a1f1f] mb-3">
+                <p className="text-sm font-medium text-[#102b40] mb-3">
                   Industry Expertise
                 </p>
 
@@ -695,7 +695,7 @@ export default function NyayaMandalEmpanelmentUI() {
                     <label key={industry} className="flex items-center gap-2">
                       <input
                         type="checkbox"
-                        className="accent-[#7a1f1f]"
+                        className="accent-[#102b40]"
                         onChange={(e) => {
                           const existing = formData.industries || [];
 
@@ -717,7 +717,7 @@ export default function NyayaMandalEmpanelmentUI() {
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      className="accent-[#7a1f1f]"
+                      className="accent-[#102b40]"
                       onChange={(e) => setOtherIndustry(e.target.checked)}
                     />
                     <span>Other (Specify)</span>
@@ -845,21 +845,21 @@ export default function NyayaMandalEmpanelmentUI() {
           {/* FEE BLOCK */}
           <div className="bg-white border rounded-2xl p-6 flex justify-between items-center shadow-sm">
             <div>
-              <h3 className="font-bold text-[#7a1f1f]">
+              <h3 className="font-bold text-[#102b40]">
                 Processing Fee
               </h3>
               <p className="text-sm text-gray-500">
                 Non-refundable assessment fee
               </p>
             </div>
-            <div className="text-2xl font-bold text-[#7a1f1f]">
+            <div className="text-2xl font-bold text-[#102b40]">
               ₹750
             </div>
           </div>
 
           {/* BUTTONS */}
           <div className="mt-10 flex gap-4">
-            <button className="px-6 py-3 border border-[#7a1f1f] text-[#7a1f1f] rounded-xl">
+            <button className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">
               Save Draft
             </button>
 
@@ -878,7 +878,7 @@ export default function NyayaMandalEmpanelmentUI() {
                   handleApplicationSubmit();
                 }
               }}
-              className="px-6 py-3 bg-gradient-to-r from-[#7a1f1f] to-[#d94c4c] text-white rounded-xl shadow-lg"
+              className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl shadow-lg"
             >
               {loading ? "Submitting..." : "Submit & Proceed to Assessment"}
             </button>
