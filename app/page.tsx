@@ -126,7 +126,8 @@ export default function SamanjasyaEmpanelmentUI() {
   };
 
   const handleApplicationSubmit = () => {
-    alert("Demo acceptance complete. No information has been transmitted or recorded.");
+    if (!accepted) return;
+    setScreen("confirmation");
   };
 
   return (
@@ -136,6 +137,14 @@ export default function SamanjasyaEmpanelmentUI() {
       {/* ✅ IAMC STYLE NAVBAR */}
 
       <Navbar />
+      {screen === "confirmation" && (
+        <section className="max-w-2xl mx-auto p-8 my-12 bg-white border rounded-2xl text-center">
+          <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
+          <h1 className="text-2xl font-bold">Demo application completed</h1>
+          <p className="mt-4">Your declarations have been checked in this browser only. No application, payment or document has been submitted or recorded.</p>
+          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setScreen("landing"); }}>Return to portal</button>
+        </section>
+      )}
       {screen === "landing" && (
         <>
           {/* 🔥 Samanjasya ODR-LEVEL ANNOUNCEMENT BANNER */}
