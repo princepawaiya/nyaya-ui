@@ -141,7 +141,7 @@ export default function SamanjasyaEmpanelmentUI() {
         <section className="max-w-2xl mx-auto p-8 my-12 bg-white border rounded-2xl text-center">
           <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
           <h1 className="text-2xl font-bold">Demo application completed</h1>
-          <p className="mt-4">Your declarations have been checked in this browser only. No application, payment or document has been submitted or recorded.</p>
+          <p className="mt-4">Your declarations have been checked in this browser only. No application or document has been submitted or recorded.</p>
           <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
@@ -356,7 +356,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   <li>Format: Objective (MCQs)</li>
                   <li>Total Questions: 20</li>
                   <li>Qualifying Criteria: Minimum 16 correct responses</li>
-                  <li>Assessment Fee: ₹750</li>
+                  <li>Application and assessment: Free until further notice</li>
                 </ul>
               </div>
 
@@ -383,7 +383,7 @@ export default function SamanjasyaEmpanelmentUI() {
                 { icon: Clock, title: "20 Minutes" },
                 { icon: FileText, title: "20 MCQs" },
                 { icon: CheckCircle2, title: "16 Required" },
-                { icon: CreditCard, title: "₹750" },
+                { icon: CheckCircle2, title: "Free Application" },
               ].map((item, i) => (
                 <div key={i} className="bg-white p-6 rounded-xl border">
                   <item.icon className="text-[#102b40]" />
@@ -819,14 +819,14 @@ export default function SamanjasyaEmpanelmentUI() {
           <div className="bg-white border rounded-2xl p-6 flex justify-between items-center shadow-sm">
             <div>
               <h3 className="font-bold text-[#102b40]">
-                Processing Fee
+                Application Fee
               </h3>
               <p className="text-sm text-gray-500">
-                Non-refundable assessment fee
+                No application or assessment fee until further notice
               </p>
             </div>
             <div className="text-2xl font-bold text-[#102b40]">
-              ₹750
+              ₹0
             </div>
           </div>
 
