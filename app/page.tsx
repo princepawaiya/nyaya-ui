@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 import { motion } from "framer-motion";
 
@@ -115,18 +115,7 @@ export default function SamanjasyaEmpanelmentUI() {
     industries: [],
   });
 
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("empanelmentForm");
-    if (saved) {
-      setFormData(JSON.parse(saved));
-    }
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("empanelmentForm", JSON.stringify(formData));
-  }, [formData]);
+  const loading = false;
 
   const handleChange = (name: string, value: any) => {
     setFormData((prev: any) => ({
@@ -135,60 +124,8 @@ export default function SamanjasyaEmpanelmentUI() {
     }));
   };
 
-  const handleApplicationSubmit = async () => {
-    if (loading) return; // prevents double click
-
-    try {
-      if (
-        !formData.firstName ||
-        !formData.email ||
-        !formData.phone ||
-        !formData.declarationTruth ||
-        !formData.declarationConsent
-      ) {
-        alert("Please complete all required fields and accept declarations");
-        return;
-      }
-
-      setLoading(true);
-
-      const formPayload = new FormData();
-
-      // 🔹 append all fields
-      Object.keys(formData).forEach((key) => {
-        const value = formData[key];
-
-        if (value instanceof File) {
-          formPayload.append(key, value);
-        } else if (Array.isArray(value)) {
-          formPayload.append(key, JSON.stringify(value));
-        } else {
-          formPayload.append(key, value ?? "");
-        }
-      });
-
-      const res = await fetch("/api/applications/submit", {
-        method: "POST",
-        body: formPayload,
-      });
-
-      const data = await res.json();
-
-      if (data.success) {
-        localStorage.setItem("applicationNumber", data.applicationNumber);
-        localStorage.setItem("empanelmentForm", JSON.stringify(formData));
-
-        alert(`Application Submitted!\nApplication No: ${data.applicationNumber}`);
-        router.push("/test");
-      } else {
-        alert("Submission failed");
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Error submitting application");
-    } finally {
-      setLoading(false);
-    }
+  const handleApplicationSubmit = () => {
+    alert("Illustrative application form — no information is being submitted.");
   };
 
   return (
@@ -814,6 +751,8 @@ export default function SamanjasyaEmpanelmentUI() {
 
           {/* DECLARATION */}
           <Section icon={ShieldCheck} title="6. Declaration & Consent">
+            <h4 className="font-semibold mb-3">Applicant's Acceptance and Confirmation</h4>
+            <p className="mb-4 text-sm text-gray-600">Illustrative application form — no information is being submitted. Privacy Notice pending institutional approval.</p>
             <div className="space-y-4 text-sm text-gray-600">
 
               <label className="flex gap-3">
@@ -837,11 +776,12 @@ export default function SamanjasyaEmpanelmentUI() {
                   type="checkbox"
                   onChange={(e) => handleChange("declarationConsent", e.target.checked)}
                 />
-                I consent to verification and use of my data.
+                I acknowledge that I have read and understood the Privacy Notice and expressly consent to the collection, verification, retention and processing of my personal information and documents for the specified empanelment and institutional administration purposes.
               </label>
 
             </div>
 
+            <label className="flex gap-3 mt-4 text-sm"><input type="checkbox" checked={!!formData.rulesAccepted} onChange={(e) => handleChange("rulesAccepted", e.target.checked)} /><span>I confirm that I have read, understood and accepted the <a href="/empanelment-rules-2026.pdf" target="_blank" rel="noopener noreferrer" className="underline">Samanjasya ODR Empanelment Rules, 2026</a>, and agree to be bound by the provisions thereof.</span></label>
             <div className="grid md:grid-cols-2 gap-5 mt-6">
               <Input
                 name="declarationName"
@@ -879,11 +819,12 @@ export default function SamanjasyaEmpanelmentUI() {
 
           {/* BUTTONS */}
           <div className="mt-10 flex gap-4">
-            <button className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">
+            <button disabled className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">
               Save Draft
             </button>
 
             <button
+              disabled={true}
               onClick={() => {
                 const confirmSubmit = window.confirm(
                   "⚠️ Final Submission Warning\n\n" +
@@ -900,7 +841,7 @@ export default function SamanjasyaEmpanelmentUI() {
               }}
               className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl shadow-lg"
             >
-              {loading ? "Submitting..." : "Submit & Proceed to Assessment"}
+              {loading ? "Submitting..." : "Submission unavailable in preview"}
             </button>
           </div>
 
