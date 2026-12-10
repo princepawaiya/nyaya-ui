@@ -752,7 +752,7 @@ export default function SamanjasyaEmpanelmentUI() {
           {/* DECLARATION */}
           <Section icon={ShieldCheck} title="6. Declaration & Consent">
             <h4 className="font-semibold mb-3">Applicant's Acceptance and Confirmation</h4>
-            <p className="mb-4 text-sm text-gray-600">Illustrative application form — no information is being submitted. Privacy Notice pending institutional approval.</p>
+            <p className="mb-4 text-sm text-gray-600">Illustrative application form — no information is being submitted. Privacy Notice pending institutional approval. Please use fictional information only. <a href="/privacy-notice" className="underline">View draft Privacy Notice</a>.</p>
             <div className="space-y-4 text-sm text-gray-600">
 
               <label className="flex gap-3">
