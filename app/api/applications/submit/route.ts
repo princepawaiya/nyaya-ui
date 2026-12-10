@@ -14,7 +14,12 @@ export async function POST(request:Request){
  if(!Number.isSafeInteger(size)||size<=0||size>64*1024*1024) return NextResponse.json({success:false,message:"Invalid request size."},{status:413,headers});
  try {
   const input=await request.formData();
-  const result=await submitApplication({database:getDatabase(),approvedPolicies,reserve,markOutcome,scan:async()=>"unavailable"},input,request.headers.get("x-request-id")??"",{rulesSha256:String(input.get("rulesSha256")??""),privacySha256:String(input.get("privacySha256")??"")});
+  const rulesSha256=input.getAll("rulesSha256");
+  const privacySha256=input.getAll("privacySha256");
+  if(rulesSha256.length!==1||privacySha256.length!==1||typeof rulesSha256[0]!=="string"||typeof privacySha256[0]!=="string"||! /^[a-f0-9]{64}$/.test(rulesSha256[0])||! /^[a-f0-9]{64}$/.test(privacySha256[0])) return NextResponse.json({success:false,message:"Policy acceptance required."},{status:400,headers});
+  input.delete("rulesSha256");
+  input.delete("privacySha256");
+  const result=await submitApplication({database:getDatabase(),approvedPolicies,reserve,markOutcome,scan:async()=>"unavailable"},input,request.headers.get("x-request-id")??"",{rulesSha256:rulesSha256[0],privacySha256:privacySha256[0]});
   return NextResponse.json(result,{status:result.ok?201:400,headers});
  } catch {
   return NextResponse.json({success:false,message:"Application could not be processed."},{status:503,headers});
