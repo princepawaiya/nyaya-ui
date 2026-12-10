@@ -208,13 +208,13 @@ export default function SamanjasyaEmpanelmentUI() {
 
               {/* LEFT LOGO */}
 
-              <div className="absolute left-10 top-1/2 -translate-y-1/2">
+              <div className="hidden xl:block absolute left-4 top-1/2 -translate-y-1/2">
 
                 <div className="bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20 shadow-lg">
 
                   <img
 
-                    src="/nyaya-mandal-logo.png"
+                    src="/Samanjasya%20-%20Final%20Logo.png"
 
                     alt="Samanjasya ODR"
 
@@ -228,7 +228,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
               {/* RIGHT LOGO */}
 
-              <div className="absolute right-10 top-1/2 -translate-y-1/2">
+              <div className="hidden xl:block absolute right-4 top-1/2 -translate-y-1/2">
 
                 <div className="bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20 shadow-lg">
 
