@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminCookieName,verifyAdminSession } from "../../lib/admin-session";
 import { mysqlAdminSessionStore } from "../../lib/mysql-admin-session";
+import { getPool } from "../../lib/mysql-pool";
+import type { RowDataPacket } from "mysql2";
 import LogoutButton from "./logout-button";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -10,5 +12,8 @@ export default async function AdminPage(){
  const token=(await cookies()).get(adminCookieName)?.value;
  const session=await verifyAdminSession(mysqlAdminSessionStore,token).catch(()=>null);
  if(!session)redirect("/admin/login");
- return <main className="min-h-screen bg-[#faf7ef] text-[#102b40] p-8"><header className="flex flex-wrap items-center justify-between gap-4 border-b pb-6"><div><p className="text-sm">Samanjasya ODR</p><h1 className="text-2xl font-bold">Institutional Administration</h1></div><LogoutButton/></header><section className="bg-white border rounded-xl p-6 mt-6"><h2 className="font-bold">Authenticated workspace</h2><p className="mt-2">Application management is under development. No applicant records are displayed here yet.</p></section></main>;
+ const canView=session.roles.includes("registrar");
+ let counts:{status:string;total:number}[]|null=null;
+ if(canView){try{const [rows]=await getPool().query<RowDataPacket[]>("SELECT status,COUNT(*) AS total FROM applications GROUP BY status");counts=rows.map(r=>({status:String(r.status),total:Number(r.total)}));}catch{counts=null;}}
+ return <main className="min-h-screen bg-[#faf7ef] text-[#102b40] p-8"><header className="flex flex-wrap items-center justify-between gap-4 border-b pb-6"><div><p className="text-sm">Samanjasya ODR</p><h1 className="text-2xl font-bold">Institutional Administration</h1></div><LogoutButton/></header><section className="bg-white border rounded-xl p-6 mt-6"><h2 className="font-bold">Authenticated workspace</h2>{canView ? counts ? <div className="grid sm:grid-cols-3 gap-4 mt-4"><div className="border rounded-lg p-4"><p>Total applications</p><strong className="text-3xl">{counts.reduce((sum,r)=>sum+r.total,0)}</strong></div>{counts.map(r=><div key={r.status} className="border rounded-lg p-4"><p>{r.status}</p><strong className="text-3xl">{r.total}</strong></div>)}</div> : <p role="alert">Application statistics unavailable.</p> : <p>Your role does not permit institution-wide application statistics.</p>}<p className="mt-4 text-sm">Individual applicant records are not yet available in this workspace.</p></section></main>;
 }
