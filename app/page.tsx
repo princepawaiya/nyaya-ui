@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { fetchPolicyVersions, type PolicyVersions } from "@/lib/application-client";
+import { fetchPolicyVersions, sendApplication, type PolicyVersions } from "@/lib/application-client";
 
 import { motion } from "framer-motion";
 
@@ -107,6 +107,12 @@ const Select = ({ name, value, onChange, children }: SelectProps) => {
 export default function SamanjasyaEmpanelmentUI() {
 
   const [screen, setScreen] = useState("landing");
+  const [submissionOpen, setSubmissionOpen] = useState(false);
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitMessage, setSubmitMessage] = useState("");
+  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string}|null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  useEffect(() => { let active=true; fetch("/api/applications/submit",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(r=>{if(active)setSubmissionOpen(r?.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   const [hasDraft, setHasDraft] = useState(false);
   const [draftToken, setDraftToken] = useState("");
   const [accessCode, setAccessCode] = useState("");
@@ -164,10 +170,21 @@ export default function SamanjasyaEmpanelmentUI() {
     }));
   };
 
-  const handleApplicationSubmit = () => {
-    if (!accepted || screen !== "preview") return;
-    setHasDraft(false);
-    setScreen("confirmation");
+  const handleApplicationSubmit = async () => {
+    if (!accepted || screen !== "preview" || submitBusy || uncertain) return;
+    if (!submissionOpen) {setHasDraft(false);setScreen("confirmation");return;}
+    if (!policies) {setSubmitMessage("Approved policies are unavailable.");return;}
+    const requestId=crypto.randomUUID();
+    setSubmitBusy(true);setSubmitMessage("");
+    try {
+      const values={...formData};
+      if(!otherIndustry)delete values.otherIndustry;
+      const result=await sendApplication(values,policies,requestId);
+      setReceipt(result);setHasDraft(false);setScreen("confirmation");
+    }catch{
+      setUncertain(true);
+      setSubmitMessage("Submission could not be confirmed. Do not retry. Contact the institution with request ID: "+requestId);
+    }finally{setSubmitBusy(false);}
   };
 
   return (
@@ -180,9 +197,9 @@ export default function SamanjasyaEmpanelmentUI() {
       {screen === "confirmation" && (
         <section className="max-w-2xl mx-auto p-8 my-12 bg-white border rounded-2xl text-center">
           <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
-          <h1 className="text-2xl font-bold">Demo application completed</h1>
-          <p className="mt-4">Your declarations have been checked in this browser only. No application or document has been submitted or recorded.</p>
-          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setScreen("landing"); }}>Return to portal</button>
+          <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
+          <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
+          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
       {screen === "landing" && (
@@ -269,7 +286,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <div className="px-4 py-2 bg-white/10 border border-white/20 rounded-full">
 
-                    Applications Not Open — Demonstration Only
+                    {submissionOpen?"Applications Open":"Applications Not Open — Demonstration Only"}
 
                   </div>
 
@@ -316,7 +333,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   </button>
                    <a
 
-                    href="/empanelment-rules-2026.pdf"
+                    href={policies?.rules.url ?? "/empanelment-rules-2026.pdf"}
 
                     target="_blank"
 
@@ -343,7 +360,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   </a>
 
                 </div>
-                <p className="mt-4 text-sm opacity-90">Demonstration only. Live submissions are not yet available. Use fictional information only.</p>
+                <p className="mt-4 text-sm opacity-90">{submissionOpen?"Review the approved policies before submitting your application.":"Demonstration only. Live submissions are not yet available. Use fictional information only."}</p>
                 </div>
 
               </div>
@@ -354,7 +371,7 @@ export default function SamanjasyaEmpanelmentUI() {
             <h2 className="text-3xl font-bold mb-6">Institutional Rules &amp; Governance</h2>
             <div className="grid md:grid-cols-3 gap-5">
               {[
-                ["Empanelment Rules, 2026", "/empanelment-rules-2026.pdf"],
+                ["Empanelment Rules, 2026", policies?.rules.url ?? "/empanelment-rules-2026.pdf"],
                 ["Arbitration, Mediation & ODR Rules, 2026", "/odr-rules-2026.pdf"],
                 ["Governance Council Rules, 2026", "/governance-council-rules-2026.pdf"],
               ].map(([title, url]) => (
@@ -780,12 +797,13 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <input
                     type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                     className="mt-3 block w-full text-sm"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) {
+                      if (file && file.size > 0 && file.size <= 10*1024*1024 && /\.(pdf|jpe?g|png)$/i.test(file.name)) {
                         handleChange(doc.key, file);
-                      }
+                      } else { handleChange(doc.key, undefined); e.target.value=""; if(file)window.alert("Select a PDF, JPEG or PNG file no larger than 10 MB."); }
                     }}
                   />
 
@@ -796,7 +814,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   )}
 
                   <p className="text-xs text-gray-400 mt-1">
-                    PDF / DOC / JPG
+                    PDF / JPEG / PNG · Maximum 10 MB each
                   </p>
                 </div>
               ))}
@@ -806,7 +824,7 @@ export default function SamanjasyaEmpanelmentUI() {
           {/* DECLARATION */}
           <Section icon={ShieldCheck} title="6. Declaration & Consent">
             <h4 className="font-semibold mb-3">Applicant's Acceptance and Confirmation</h4>
-            <p className="mb-4 text-sm text-gray-600">Illustrative application form — no information is being submitted. Please use fictional information only. {policies ? <a href={policies.privacy.url} target="_blank" rel="noopener noreferrer" className="underline">View approved Privacy Notice ({policies.privacy.version})</a> : <a href="/privacy-notice" className="underline">View draft Privacy Notice — approval pending</a>}.</p>
+            <p className="mb-4 text-sm text-gray-600">{submissionOpen?"Review the approved privacy notice before submitting.":"Illustrative application form — no information is being submitted. Please use fictional information only."} {policies ? <a href={policies.privacy.url} target="_blank" rel="noopener noreferrer" className="underline">View approved Privacy Notice ({policies.privacy.version})</a> : <a href="/privacy-notice" className="underline">View draft Privacy Notice — approval pending</a>}.</p>
             <div className="space-y-4 text-sm text-gray-600">
 
               <label className="flex gap-3">
@@ -842,12 +860,12 @@ export default function SamanjasyaEmpanelmentUI() {
             <div className="grid md:grid-cols-2 gap-5 mt-6">
               <Input
                 name="declarationName"
-                placeholder="Enter a fictional full name"
+                placeholder={submissionOpen?"Full name":"Enter a fictional full name"}
                 value={formData.declarationName}
                 onChange={(e) => handleChange("declarationName", e.target.value)}
               />
               <p className="text-xs text-gray-500 mt-1">
-                For demonstration only; no signature or acceptance is recorded.
+                {submissionOpen?"Enter your name to confirm your declarations.":"For demonstration only; no signature or acceptance is recorded."}
               </p>
 
               <Input
@@ -891,7 +909,7 @@ export default function SamanjasyaEmpanelmentUI() {
       {screen === "preview" && (
         <section className="max-w-4xl mx-auto p-6 my-8 bg-white border rounded-2xl">
           <h2 className="text-3xl font-bold">Preview Application</h2>
-          <p className="mt-3 text-sm text-gray-600">Draft — not submitted. Review your entered details and selected document names. This is a demonstration only.</p>
+          <p className="mt-3 text-sm text-gray-600">Draft — not submitted. Review your entered details and selected document names. {!submissionOpen&&"This is a demonstration only."}</p>
           <dl className="mt-6 divide-y">
             {Object.entries(formData).filter(([key]) => otherIndustry || key !== "otherIndustry").map(([key, value]) => (
               <div key={key} className="grid sm:grid-cols-2 gap-2 py-3">
@@ -901,11 +919,12 @@ export default function SamanjasyaEmpanelmentUI() {
             ))}
           </dl>
           <div className="mt-6 flex flex-wrap gap-4">
-            <button onClick={() => setScreen("apply")} className="px-6 py-3 border rounded-xl">Edit Application</button>
-            <button disabled={!accepted} onClick={() => { if (window.confirm("Complete this demonstration? No application will be submitted.")) handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Confirm Acceptance (Demo)</button>
+            <button disabled={submitBusy||uncertain} onClick={() => setScreen("apply")} className="px-6 py-3 border rounded-xl">Edit Application</button>
+            <button disabled={!accepted||submitBusy||uncertain||(submissionOpen&&!policies)} onClick={() => { if (window.confirm(submissionOpen?"Submit your application to Samanjasya ODR?":"Complete this demonstration? No application will be submitted.")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Confirm Acceptance (Demo)"}</button>
           </div>
         </section>
       )}
+      {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}
       {(screen==="resume"||screen==="status") && <section className="max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
         <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"Track Submitted Application"}</h2>
         <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>
