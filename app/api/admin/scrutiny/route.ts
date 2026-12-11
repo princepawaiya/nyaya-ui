@@ -16,6 +16,7 @@ export async function POST(req:NextRequest){
  if(!data||typeof data.reference!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(data.reference)||!["pending_verification","clarification_required","ready_for_eligibility_review"].includes(data.outcome)||typeof data.notes!=="string"||!data.notes.trim()||data.notes.length>2000)return reply(400);
  const c=await getPool().getConnection();
  try{await c.beginTransaction();const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[data.reference]);if(!rows.length){await c.rollback();return reply(404);}
+ const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[rows[0].id]);if(final.length&&final[0].outcome!=="deferred"){await c.rollback();return reply(409);}
  await c.execute("INSERT INTO application_scrutiny(application_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[rows[0].id,session.userId,data.outcome,data.notes.trim()]);
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'preliminary_scrutiny_recorded')",[rows[0].id,session.userId]);await c.commit();return reply(201);
  }catch{await c.rollback();return reply(503);}finally{c.release();}
