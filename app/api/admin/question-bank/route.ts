@@ -27,12 +27,32 @@ export async function POST(req:NextRequest){
  if(b.action==="generate"){try{validateSettings(b.settings);const [rows]=await getPool().query<RowDataPacket[]>(latest+" WHERE q.review_status='approved' LIMIT 5001");if(rows.length>5000)return reply({message:"Bank exceeds supported size"},422);return reply({paper:generatePaper(rows.map(r=>decode(r.question_json)),b.settings)});}catch(e){const m=e instanceof Error?e.message:"";return reply({message:m.startsWith("Insufficient approved questions: ")||m==="Invalid assessment settings"||m==="Duplicate approved question"?m:"Unable to generate paper"},422);}}
  const c=await getPool().getConnection().catch(()=>null);if(!c)return reply({message:"Database unavailable"},503);
  try{
+ const [locks]=await c.query<RowDataPacket[]>("SELECT GET_LOCK('samanjasya_question_bank_write',10) acquired");if(Number(locks[0].acquired)!==1)throw Error("Question bank busy; retry");
  await c.beginTransaction();
  if(b.action==="import"){
  if(!Array.isArray(b.questions)||b.questions.length<1||b.questions.length>300)throw Error("Import requires 1–300 questions");
  const items=b.questions.map((v:unknown)=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Invalid question");const x=v as Question;const q:Question={id:randomUUID(),version:1,category:x.category,difficulty:x.difficulty,prompt:x.prompt,options:x.options,correctIndex:x.correctIndex,explanation:x.explanation,sourceReference:x.sourceReference,sourceVersion:x.sourceVersion};validateQuestion(q);return q;});
+ const norm=(v:string)=>v.trim().replace(/\s+/g," ").toLowerCase();
+ const [existing]=await c.query<RowDataPacket[]>(latest);
+ const seen=new Set(existing.map(r=>norm(decode(r.question_json).prompt)));
+ for(const q of items){const key=norm(q.prompt);if(seen.has(key))throw Error("Duplicate question import; no questions added");seen.add(key);}
  const [count]=await c.query<RowDataPacket[]>("SELECT COUNT(DISTINCT question_id) n FROM assessment_question_versions");if(Number(count[0].n)+items.length>5000)throw Error("Bank capacity exceeded");
  for(const q of items)await c.execute("INSERT INTO assessment_question_versions(question_id,version,category,difficulty,question_json,created_by) VALUES(?,?,?,?,?,?)",[q.id,q.version,q.category,q.difficulty,JSON.stringify(q),session.userId]);
+ }else if(b.action==="bulkApprove"){
+ if(b.confirmed!==true)throw Error("Explicit source review required");
+ if(!Array.isArray(b.questions)||b.questions.length<1||b.questions.length>300)throw Error("Approval requires 1–300 questions");
+ const [approved]=await c.query<RowDataPacket[]>(latest+" WHERE q.review_status='approved'");
+ const norm=(v:string)=>v.trim().replace(/\s+/g," ").toLowerCase();
+ const seen=new Set(approved.map(r=>norm(decode(r.question_json).prompt)));
+ const ids=new Set<string>();
+ for(const item of b.questions){
+ if(!item||typeof item.id!=="string"||!/^[0-9a-f-]{36}$/i.test(item.id)||!Number.isSafeInteger(item.version)||ids.has(item.id))throw Error("Invalid question reference");
+ ids.add(item.id);
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM assessment_question_versions WHERE question_id=? ORDER BY version DESC LIMIT 1 FOR UPDATE",[item.id]);
+ const r=rows[0];if(!r||Number(r.version)!==item.version||r.review_status!=="draft")throw Error("Question changed; refresh");
+ const q=decode(r.question_json);validateQuestion(q);const key=norm(q.prompt);if(seen.has(key))throw Error("Duplicate approved question");seen.add(key);
+ await c.execute("UPDATE assessment_question_versions SET review_status='approved',approved_by=?,approved_at=UTC_TIMESTAMP(3) WHERE question_id=? AND version=?",[session.userId,item.id,item.version]);
+ }
  }else if(["edit","approve","retire"].includes(b.action)){
  if(typeof b.id!=="string"||!/^[0-9a-f-]{36}$/i.test(b.id)||!Number.isSafeInteger(b.version))throw Error("Invalid question reference");
  const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM assessment_question_versions WHERE question_id=? ORDER BY version DESC LIMIT 1 FOR UPDATE",[b.id]);const r=rows[0];if(!r||Number(r.version)!==b.version)throw Error("Question changed; refresh");
@@ -47,5 +67,5 @@ export async function POST(req:NextRequest){
  }else{await c.execute("UPDATE assessment_question_versions SET review_status='retired' WHERE question_id=? AND version=?",[b.id,b.version]);}
  }else throw Error("Invalid action");
  await c.commit();return reply({ok:true});
- }catch(e){await c.rollback().catch(()=>{});const m=e instanceof Error?e.message:"";return reply({message:["Invalid question","Import requires 1–300 questions","Bank capacity exceeded","Invalid question reference","Question changed; refresh","Explicit source review required","Duplicate approved question","Invalid action"].includes(m)?m:"Question bank update could not be confirmed"},422);}finally{c.release();}
+ }catch(e){await c.rollback().catch(()=>{});const m=e instanceof Error?e.message:"";return reply({message:["Invalid question","Import requires 1–300 questions","Bank capacity exceeded","Invalid question reference","Question changed; refresh","Explicit source review required","Duplicate approved question","Invalid action","Duplicate question import; no questions added","Approval requires 1–300 questions","Question bank busy; retry"].includes(m)?m:"Question bank update could not be confirmed"},422);}finally{try{await c.query("SELECT RELEASE_LOCK('samanjasya_question_bank_write')");c.release();}catch{c.destroy();}}
 }
