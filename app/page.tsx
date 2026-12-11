@@ -108,6 +108,38 @@ export default function SamanjasyaEmpanelmentUI() {
 
   const [screen, setScreen] = useState("landing");
   const [hasDraft, setHasDraft] = useState(false);
+  const [draftToken, setDraftToken] = useState("");
+  const [accessCode, setAccessCode] = useState("");
+  const [draftMessage, setDraftMessage] = useState("");
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftService, setDraftService] = useState(false);
+  const [statusResult, setStatusResult] = useState("");
+  useEffect(() => { let active=true; fetch("/api/applicant/draft",{cache:"no-store"}).then(r=>r.json()).then(r=>{if(active)setDraftService(r.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
+  async function draftRequest(action:string,token:string,data?:Record<string,unknown>){
+    const response=await fetch("/api/applicant/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,data}),cache:"no-store"});
+    const result=await response.json();
+    if(!response.ok||result.ok!==true)throw Error("Unable to access draft. Check your access code or try again later.");
+    return result;
+  }
+  async function persistDraft(){
+    if(draftBusy)return;
+    setDraftBusy(true);setDraftMessage("");
+    try{
+      const data=Object.fromEntries(Object.entries(formData).filter(([k,v])=>!["declarationTruth","declarationDiscretion","declarationConsent","rulesAccepted"].includes(k)&&(typeof v==="string"||Array.isArray(v))));
+      const result=await draftRequest(draftToken?"save":"create",draftToken,data);
+      if(result.token)setDraftToken(result.token);
+      setHasDraft(true);setDraftMessage("Draft details saved. Keep your private access code safe. Documents must be selected again when resuming on another device.");
+    }catch(e){setDraftMessage(e instanceof Error?e.message:"Unable to save draft.");}finally{setDraftBusy(false);}
+  }
+  async function resumeDraft(){
+    if(draftBusy)return;setDraftBusy(true);setDraftMessage("");setStatusResult("");
+    try{
+      const token=accessCode.trim();const result=await draftRequest("resume",token);
+      if(result.status==="draft"&&screen==="status"){setStatusResult("Draft — not submitted");return;}
+      if(result.status==="draft"){setFormData({...result.data,industries:result.data.industries??[]});setOtherIndustry(Boolean(result.data.otherIndustry));setDraftToken(token);setAccessCode("");setHasDraft(true);setScreen("apply");setDraftMessage("Draft restored. Please select your documents again and confirm the declarations before submitting.");}
+      else{setStatusResult(result.status==="submitted"?"Submitted — "+result.reference:"Status unavailable");}
+    }catch(e){setDraftMessage(e instanceof Error?e.message:"Unable to access application.");}finally{setDraftBusy(false);}
+  }
 
   const router = useRouter();
 
@@ -268,8 +300,8 @@ export default function SamanjasyaEmpanelmentUI() {
                     Apply for Empanelment
 
                   </button>
-                  <button disabled={!hasDraft} onClick={() => setScreen("apply")} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Resume Existing Application</button>
-                  <button disabled className="px-6 py-3 border border-white text-white rounded-xl opacity-50">Track Submitted Application</button>
+                  <button disabled={!hasDraft&&!draftService} onClick={() => {setDraftMessage("");setScreen(hasDraft?"apply":"resume");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Resume Existing Application</button>
+                  <button disabled={!draftService} onClick={()=>{setDraftMessage("");setStatusResult("");setAccessCode("");setScreen("status");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Track Submitted Application</button>
 
                   <button
 
@@ -311,7 +343,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   </a>
 
                 </div>
-                <p className="mt-4 text-sm opacity-90">Demonstration only. Drafts can be resumed in this open browser page; live submission and status tracking are not yet available. Use fictional information only.</p>
+                <p className="mt-4 text-sm opacity-90">Demonstration only. Live submissions are not yet available. Use fictional information only.</p>
                 </div>
 
               </div>
@@ -842,12 +874,17 @@ export default function SamanjasyaEmpanelmentUI() {
             </div>
           </div>
 
+          {draftService && <div className="mt-6 bg-white border rounded-xl p-5">
+            <button disabled={draftBusy} onClick={persistDraft} className="px-5 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
+            {draftToken && <div className="mt-4"><p className="font-semibold">Private draft access code</p><input readOnly value={draftToken} className="w-full border rounded p-2 mt-2" aria-label="Private draft access code"/><p className="text-sm mt-2">Keep this code private. Anyone holding it can access this draft. It cannot be recovered if lost.</p></div>}
+          </div>}
+          {draftMessage && <p role="status" className="mt-3 text-sm">{draftMessage}</p>}
           {/* BUTTONS */}
           <div className="mt-10 flex flex-wrap gap-4">
             <button onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
             <button onClick={() => setScreen("preview")} className="px-6 py-3 bg-[#102b40] text-white rounded-xl">Preview Application</button>
           </div>
-          <p className="mt-3 text-sm text-gray-500">Draft information remains in this page only and is lost on refresh or closing the page. No information is sent to the institution.</p>
+          <p className="mt-3 text-sm text-gray-500">Session-only drafts are lost when this page is closed or refreshed. If available, use Save Draft for Later to store form details securely.</p>
 
         </section>
         )}
@@ -869,6 +906,14 @@ export default function SamanjasyaEmpanelmentUI() {
           </div>
         </section>
       )}
+      {(screen==="resume"||screen==="status") && <section className="max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
+        <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"Track Submitted Application"}</h2>
+        <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>
+        <input type="password" autoComplete="off" value={accessCode} onChange={e=>setAccessCode(e.target.value)} aria-label="Private access code" className="w-full mt-4 p-3 border rounded-xl"/>
+        <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()} onClick={resumeDraft} className="bg-[#102b40] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
+        {draftMessage&&<p role="status" className="mt-4">{draftMessage}</p>}
+        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}
+      </section>}
     </div>
   );
 }

@@ -19,3 +19,5 @@ export async function POST(request:Request){
   return response({ok:false},400);
  }catch{return response({ok:false,message:"Draft request could not be processed."},400);}
 }
+
+export async function GET(){return response({available:draftsEnabled()});}
