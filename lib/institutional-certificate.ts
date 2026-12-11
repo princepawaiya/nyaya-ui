@@ -1,0 +1,54 @@
+import "server-only";
+import {randomUUID} from "node:crypto";
+import {PDFDocument,StandardFonts,rgb} from "pdf-lib";
+import {getPool} from "./mysql-pool";
+import {requirePermission,type VerifiedSession} from "./admin-authorization";
+import type {RowDataPacket} from "mysql2";
+
+const validate=(session:VerifiedSession,reference:string)=>{
+ if(process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED!=="true"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))throw Error("Unavailable");
+ return requirePermission(session,"certificates.issue");
+};
+export async function certificateAction(session:VerifiedSession,reference:string,input:Record<string,unknown>){
+ const actor=validate(session,reference);
+ if(input.action!=="issue"&&input.action!=="revoke")throw Error("Invalid action");
+ const c=await getPool().getConnection();
+ try{
+ await c.beginTransaction();
+ const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data FROM applications WHERE reference=? FOR UPDATE",[reference]);const app=apps[0];if(!app)throw Error("Unavailable");
+ const [decisions]=await c.execute<RowDataPacket[]>("SELECT id,officer_id,outcome,panel,panel_number,authority_reference,DATE_FORMAT(starts_on,'%Y-%m-%d') AS start_date,DATE_FORMAT(ends_on,'%Y-%m-%d') AS end_date FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);const d=decisions[0];
+ if(!d||d.outcome!=="approved"||d.officer_id===actor)throw Error("Separate authorised issuer required");
+ const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
+ if(input.action==="issue"){
+ if(certs.length)throw Error("Certificate already recorded");
+ const today=new Date().toISOString().slice(0,10);
+ if(today<d.start_date||today>d.end_date)throw Error("Tenure inactive");
+ const data=typeof app.applicant_data==="string"?JSON.parse(app.applicant_data):app.applicant_data;
+ const name=[data?.firstName,data?.lastName].filter(v=>typeof v==="string").join(" ").trim();
+ if(!name||name.length>200)throw Error("Applicant name unavailable");
+ const id=randomUUID(),doc=await PDFDocument.create(),page=doc.addPage([842,595]);
+ const font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
+ page.drawRectangle({x:20,y:20,width:802,height:555,borderColor:rgb(.66,.52,.27),borderWidth:2});
+ const lines=["Samanjasya Arbitration, Mediation & ODR Council","Certificate of Empanelment",name,String(d.panel),"Panel number: "+String(d.panel_number),"Approved tenure: "+d.start_date+" to "+d.end_date,"Certificate ID: "+id,"Issue date: "+today,"Institutional authority reference: "+String(d.authority_reference)];
+ for(let i=0;i<lines.length;i++){const line=lines[i],f=i<3?bold:font;let size=i===0?18:i===1?28:i===2?22:12;while(size>8&&f.widthOfTextAtSize(line,size)>730)size--;page.drawText(line,{x:55,y:525-i*49,size,font:f,color:rgb(.06,.17,.25),maxWidth:730});}
+ const pdf=Buffer.from(await doc.save());
+ await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf) VALUES(?,?,?,?,?)",[app.id,d.id,actor,id,pdf]);
+ }else{
+ const reason=input.reason;if(typeof reason!=="string"||!reason.trim()||reason.length>1000||!certs.length||certs[0].revoked_at)throw Error("Invalid revocation");
+ await c.execute("UPDATE institutional_certificates SET revoked_at=UTC_TIMESTAMP(3),revocation_reason=? WHERE application_id=?",[reason.trim(),app.id]);
+ }
+ await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,?)",[app.id,actor,"institutional_certificate_"+input.action]);
+ await c.commit();
+ }catch(e){await c.rollback();throw e;}finally{c.release();}
+}
+export async function downloadCertificate(session:VerifiedSession,reference:string){
+ const actor=validate(session,reference);
+ const c=await getPool().getConnection();
+ try{
+ await c.beginTransaction();
+ const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!apps.length)throw Error("Unavailable");
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT c.pdf FROM institutional_certificates c JOIN institutional_decisions d ON d.id=c.decision_id AND d.application_id=c.application_id WHERE c.application_id=? AND c.revoked_at IS NULL AND d.outcome='approved' AND UTC_DATE() BETWEEN d.starts_on AND d.ends_on",[apps[0].id]);if(!rows.length)throw Error("Unavailable");
+ await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'institutional_certificate_download')",[apps[0].id,actor]);
+ await c.commit();return new Uint8Array(rows[0].pdf);
+ }catch(e){await c.rollback();throw e;}finally{c.release();}
+}
