@@ -4,7 +4,11 @@ import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
 import {getPool} from "../../../../lib/mysql-pool";
 import {scannerReady,scanDocument} from "../../../../lib/clamav";
 import {approvedPolicies} from "../../../../lib/approved-policies";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash} from "node:crypto";
+import {validateApplication,documentCategories} from "../../../../lib/application-validation";
+import {buildAcceptanceRecord} from "../../../../lib/acceptance-record";
+import {persistApplication,type Database} from "../../../../lib/application-persistence";
+import {mysqlDatabase} from "../../../../lib/mysql-adapter";
 import {storeDocument,readDocument} from "../../../../lib/private-document-storage";
 import {rm,realpath} from "node:fs/promises";
 import path from "node:path";
@@ -36,5 +40,34 @@ export async function GET(req:NextRequest){
  try{const d=await storeDocument(id,"cv",fixture);checks.encryptedStorage=(await readDocument(id,d.id)).equals(fixture);}
  catch{checks.encryptedStorage=false;}
  finally{try{const root=await realpath(process.env.SAMANJASYA_PRIVATE_STORAGE??"");await rm(path.join(root,id),{recursive:true,force:true});checks.cleanup=true;}catch{checks.cleanup=false;}}
+ // Exercise the real persistence adapter in one transaction, never commit synthetic records.
+ const input=new FormData();
+ for(const [k,v] of Object.entries({firstName:"Synthetic",lastName:"AcceptanceTest",email:"acceptance@example.invalid",phone:"0000000000",declarationName:"Synthetic AcceptanceTest",declarationDate:new Date().toISOString().slice(0,10),declarationTruth:"true",declarationDiscretion:"true",rulesAccepted:"true",declarationConsent:"true"}))input.set(k,v);
+ for(const category of documentCategories)input.set(category,new File([fixture],category+".pdf",{type:"application/pdf"}));
+ const application=validateApplication(input);
+ checks.applicationValidation=application.ok;
+ let testId:string|undefined;
+ checks.submissionTransaction=false;checks.transactionRollback=false;checks.submissionCleanup=false;
+ try{
+ if(!application.ok||!checks.cleanScan)throw Error();
+ const p=await approvedPolicies();
+ const acceptance=buildAcceptanceRecord(application,p.rules,p.privacy,{rulesSha256:createHash("sha256").update(p.rules.bytes).digest("hex"),privacySha256:createHash("sha256").update(p.privacy.bytes).digest("hex")});
+ testId=acceptance.applicationId;
+ const docs=[];
+ for(const category of documentCategories){const stored=await storeDocument(testId,category,fixture);if(!(await readDocument(testId,stored.id)).equals(fixture))throw Error();docs.push({...stored,category});}
+ const c=await getPool().getConnection();
+ let verified=false;
+ try{
+ const adapter=mysqlDatabase({async getConnection(){return {beginTransaction:()=>c.beginTransaction(),commit:async()=>{},rollback:()=>c.rollback(),release:()=>{},query:(sql,params)=>c.query(sql,params as never)};}});
+ const receipt=await persistApplication(adapter,application,acceptance,docs);
+ const requestId=randomUUID();
+ await c.execute("INSERT INTO submission_requests(request_id,application_id,outcome) VALUES(?,?,'committed')",[requestId,testId]);
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT (SELECT COUNT(*) FROM applications WHERE id=? AND reference=?) AS apps,(SELECT COUNT(*) FROM application_documents WHERE application_id=? AND review_status='scanned_clean') AS docs,(SELECT COUNT(*) FROM application_acceptances WHERE application_id=? AND rules_sha256=? AND privacy_sha256=?) AS consents,(SELECT COUNT(*) FROM application_audit WHERE application_id=? AND event_type='application_received') AS audits,(SELECT COUNT(*) FROM applicant_tracking WHERE application_id=? AND access_hash=?) AS tracking,(SELECT COUNT(*) FROM submission_requests WHERE request_id=? AND application_id=? AND outcome='committed') AS requests",[testId,receipt.reference,testId,testId,acceptance.rulesSha256,acceptance.privacySha256,testId,testId,createHash("sha256").update(receipt.trackingCode).digest("hex"),requestId,testId]);
+ const x=rows[0];verified=Number(x.apps)===1&&Number(x.docs)===6&&Number(x.consents)===1&&Number(x.audits)===1&&Number(x.tracking)===1&&Number(x.requests)===1;
+ }finally{try{await c.rollback();}finally{c.release();}}
+ checks.submissionTransaction=verified;
+ const [left]=await getPool().execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM applications WHERE id=?",[testId]);checks.transactionRollback=Number(left[0]?.n)===0;
+ }catch{checks.submissionTransaction=false;}
+ finally{if(testId){try{const root=await realpath(process.env.SAMANJASYA_PRIVATE_STORAGE??"");await rm(path.join(root,testId),{recursive:true,force:true});checks.submissionCleanup=true;}catch{}}}
  return reply({passed:Object.values(checks).every(Boolean),checks,publicSubmissions:false});
 }
