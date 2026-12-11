@@ -25,10 +25,24 @@ export async function POST(req:Request){
  const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(b.reference.trim())||!/^[A-Za-z0-9_-]{43}$/.test(b.code.trim()))return reply({ok:false},400);
- const [rows]=await getPool().execute<RowDataPacket[]>("SELECT t.access_hash FROM applicant_tracking t JOIN applications a ON a.id=t.application_id WHERE a.reference=?",[b.reference.trim().toUpperCase()]);
+ const [rows]=await getPool().execute<RowDataPacket[]>("SELECT t.access_hash,a.id AS application_id FROM applicant_tracking t JOIN applications a ON a.id=t.application_id WHERE a.reference=?",[b.reference.trim().toUpperCase()]);
  const stored=String(rows[0]?.access_hash??"0".repeat(64)),actual=createHash("sha256").update(b.code.trim()).digest("hex");
  if(!/^[a-f0-9]{64}$/.test(stored)||!timingSafeEqual(Buffer.from(stored),Buffer.from(actual))||!rows.length)return reply({ok:false},404);
- // Do not publish internal decisions or observations without a separate approved release mechanism.
- return reply({ok:true,status:"Application received — contact the institution for further updates."});
+ // Only coarse progress indicators, and only when the institution enables their release.
+ // Never expose internal notes, scores, officer identities or unreleased outcomes.
+ if(process.env.SAMANJASYA_PROGRESS_UPDATES_ENABLED!=="true")return reply({ok:true,status:"Application received — contact the institution for further updates."});
+ const id=rows[0].application_id;
+ const [progress]=await getPool().execute<RowDataPacket[]>("SELECT (SELECT outcome FROM application_scrutiny WHERE application_id=? ORDER BY id DESC LIMIT 1) AS scrutiny,(SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1) AS eligibility,(SELECT outcome FROM application_assessment_records WHERE application_id=? ORDER BY id DESC LIMIT 1) AS assessment,(SELECT outcome FROM application_training_records WHERE application_id=? ORDER BY id DESC LIMIT 1) AS training,EXISTS(SELECT 1 FROM institutional_decisions WHERE application_id=?) AS decision_recorded",[id,id,id,id,id]);
+ const p=progress[0];
+ let status="Application received";
+ if(p){
+  if(Number(p.decision_recorded)===1||p.training==="completed")status="Institutional review — contact the institution for further updates.";
+  else if(p.training||p.assessment==="passed"||p.assessment==="exempted")status="ODR training stage";
+  else if(p.assessment||p.eligibility==="eligible")status="Assessment stage";
+  else if(p.eligibility==="clarification_required"||(!p.eligibility&&p.scrutiny==="clarification_required"))status="Clarification required — contact contact@samanjasya.com with your application reference.";
+  else if(p.eligibility||p.scrutiny==="ready_for_eligibility_review")status="Eligibility review";
+  else if(p.scrutiny)status="Preliminary scrutiny";
+ }
+ return reply({ok:true,status});
  }catch{return reply({ok:false},503);}
 }
