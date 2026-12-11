@@ -40,7 +40,7 @@ export function validateApplication(input: FormData) {
  let total = 0;
  for (const category of documentCategories) {
    const values = input.getAll(category);
-   if (!values.length) continue;
+   if (!values.length) {if(category==="cv")errors.push("CV: required");continue;}
    const file = values[0];
    if (values.length !== 1 || typeof file === "string" || !file.size || file.size > 10*1024*1024) { errors.push(category+": invalid upload"); continue; }
    total += file.size;

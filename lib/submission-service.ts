@@ -28,7 +28,7 @@ export async function submitApplication(deps:Dependencies,input:FormData,request
   for(const file of files) stored.push({...await storeDocument(acceptance.applicationId,file.category,file.bytes),category:file.category});
   const result=await persistApplication(deps.database,application,acceptance,stored);
   await deps.markOutcome(requestId,acceptance.applicationId,"committed");
-  return {ok:true as const,...result};
+  return {ok:true as const,...result,documentCount:stored.length};
  } catch(error) {
   // Never delete files on ambiguous database commit; reconcile against durable database records first.
   await deps.markOutcome(requestId,acceptance.applicationId,"reconcile");

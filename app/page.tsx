@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { fetchPolicyVersions, sendApplication, type PolicyVersions } from "@/lib/application-client";
+import { fetchPolicyVersions, sendApplication, isSelectedDocument, type PolicyVersions } from "@/lib/application-client";
 
+import {documentCategories} from "@/lib/application-validation";
 import { motion } from "framer-motion";
 
 import {
@@ -110,7 +111,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
-  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string;trackingCode:string}|null>(null);
+  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string;trackingCode:string;documentCount:number}|null>(null);
   const [uncertain, setUncertain] = useState(false);
   useEffect(() => { let active=true; fetch("/api/applications/submit",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(r=>{if(active)setSubmissionOpen(r?.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   const [hasDraft, setHasDraft] = useState(false);
@@ -176,6 +177,8 @@ export default function SamanjasyaEmpanelmentUI() {
     ...(["declarationTruth","declarationDiscretion","declarationConsent","rulesAccepted"].filter(key=>formData[key]!==true).map(key=>({declarationTruth:"Truth declaration",declarationDiscretion:"Institutional discretion declaration",declarationConsent:"Privacy consent",rulesAccepted:"Empanelment Rules acceptance"}[key]??key))),
     ...(["firstName","lastName","email","phone","declarationName","declarationDate"].filter(key=>!String(formData[key]??"").trim()).map(key=>({firstName:"First name",lastName:"Last name",email:"Email",phone:"Phone",declarationName:"Declaration full name",declarationDate:"Declaration date — select a date explicitly"}[key]??key)))
   ];
+  if(!isSelectedDocument(formData.cv))missingSubmissionFields.push("CV — select your document");
+  const selectedDocuments=documentCategories.filter(k=>isSelectedDocument(formData[k]));
   const accepted=missingSubmissionFields.length===0;
 
   const handleChange = (name: string, value: any) => {
@@ -216,7 +219,7 @@ export default function SamanjasyaEmpanelmentUI() {
           <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
           <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
-          {receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
+          {receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
           <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
@@ -825,9 +828,9 @@ export default function SamanjasyaEmpanelmentUI() {
                     }}
                   />
 
-                  {formData[doc.key] && (
+                  {isSelectedDocument(formData[doc.key]) && (
                     <p className="text-xs text-green-600 mt-2">
-                      {formData[doc.key].name}
+                      Attached: {formData[doc.key].name} ({Math.ceil(formData[doc.key].size/1024)} KB)
                     </p>
                   )}
 
@@ -918,10 +921,10 @@ export default function SamanjasyaEmpanelmentUI() {
           </div>}
           {draftMessage && <p role="status" className="mt-3 text-sm">{draftMessage}</p>}
           {/* BUTTONS */}
-          <div className="mt-10 flex flex-wrap gap-4">
+          <p className="mt-4 font-medium">Documents attached: {selectedDocuments.length} of 6. CV required.</p><div className="mt-10 flex flex-wrap gap-4">
             <button onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
             <button type="button" onClick={() => {setScreen("preview");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border border-[#102b40] rounded-xl">Preview Application</button>
-            <button type="button" disabled={submitBusy||uncertain} onClick={()=>{if(!accepted||!submissionOpen||!policies||window.confirm("Submit your application to Samanjasya ODR?"))void handleApplicationSubmit();}} className="cursor-pointer px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":"Submit Application"}</button>
+            <button type="button" disabled={submitBusy||uncertain} onClick={()=>{if(!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?"))void handleApplicationSubmit();}} className="cursor-pointer px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":"Submit Application"}</button>
           </div>
           {missingSubmissionFields.length>0&&<p className="mt-3 text-sm text-amber-800" role="status">Required before submission: {missingSubmissionFields.join("; ")}.</p>}
           {!submissionOpen&&<p className="text-sm text-amber-800">Live submissions are currently unavailable.</p>}
@@ -932,19 +935,19 @@ export default function SamanjasyaEmpanelmentUI() {
         )}
       {screen === "preview" && (
         <section className="max-w-4xl mx-auto p-6 my-8 bg-white border rounded-2xl">
-          <h2 className="text-3xl font-bold">Preview Application</h2>
+          <h2 className="text-3xl font-bold">Preview Application</h2><p className="mt-3 font-medium">{selectedDocuments.length} of 6 document categories attached. CV required.</p>
           <p className="mt-3 text-sm text-gray-600">Draft — not submitted. Review your entered details and selected document names. {!submissionOpen&&"This is a demonstration only."}</p>
           <dl className="mt-6 divide-y">
             {Object.entries(formData).filter(([key]) => otherIndustry || key !== "otherIndustry").map(([key, value]) => (
               <div key={key} className="grid sm:grid-cols-2 gap-2 py-3">
                 <dt className="font-medium capitalize">{key.replace(/([A-Z0-9])/g, " $1")}</dt>
-                <dd className="break-words whitespace-pre-wrap">{value instanceof File ? value.name : Array.isArray(value) ? value.join(", ") || "Not provided" : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "") || "Not provided"}</dd>
+                <dd className="break-words whitespace-pre-wrap">{isSelectedDocument(value) ? value.name : Array.isArray(value) ? value.join(", ") || "Not provided" : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "") || "Not provided"}</dd>
               </div>
             ))}
           </dl>
           <div className="mt-6 flex flex-wrap gap-4">
             <button disabled={submitBusy||uncertain} type="button" onClick={() => {setScreen("apply");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border rounded-xl">Edit Application</button>
-            <button disabled={submitBusy||uncertain} onClick={() => { if (!accepted||!submissionOpen||!policies||window.confirm("Submit your application to Samanjasya ODR?")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Submissions unavailable"}</button>
+            <button disabled={submitBusy||uncertain} onClick={() => { if (!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Submissions unavailable"}</button>
           </div>
         </section>
       )}

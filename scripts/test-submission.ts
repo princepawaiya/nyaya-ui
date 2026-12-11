@@ -4,6 +4,7 @@ import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {submitApplication} from "../lib/submission-service";
+import {buildApplicationBody} from "../lib/application-client";
 import {readDocument} from "../lib/private-document-storage";
 import type {Database} from "../lib/application-persistence";
 
@@ -40,9 +41,14 @@ async function main(){
   await assert.rejects(submitApplication({...base,scan:async()=>"infected"},form(),randomUUID(),presented));
   await assert.rejects(submitApplication({...base,scan},form(),randomUUID(),{...presented,privacySha256:"0".repeat(64)}));
   assert.equal(statements.length,0);assert.equal(requests.size,0);
+  const missing=form();missing.delete("cv");const rejected=await submitApplication({...base,scan},missing,randomUUID(),presented);assert.equal(rejected.ok,false);assert.equal(statements.length,0);
+  const original=form().get("cv") as File;
+  const crossRealmLike={name:original.name,size:original.size,type:original.type,arrayBuffer:()=>original.arrayBuffer(),slice:()=>original.slice()};
+  const built=await buildApplicationBody({cv:crossRealmLike},{rules:{version:rules.version,sha256:presented.rulesSha256,url:"/api/policies?kind=rules"},privacy:{version:privacy.version,sha256:presented.privacySha256,url:"/api/policies?kind=privacy"}});
+  assert.equal(built.count,1);assert.deepEqual(Buffer.from(await (built.body.get("cv") as File).arrayBuffer()),fixture);
   const requestId=randomUUID();
   const first=await submitApplication({...base,scan},form(),requestId,presented);
-  assert(first.ok);assert.match(first.reference,/^SAM-\d{4}-[0-9A-F-]{36}$/);
+  assert(first.ok);assert.equal(first.documentCount,1);assert.match(first.reference,/^SAM-\d{4}-[0-9A-F-]{36}$/);
   assert.equal(statements.length,5);
   const app=statements.find(x=>x.sql.startsWith("INSERT INTO applications"))!;
   const doc=statements.find(x=>x.sql.startsWith("INSERT INTO application_documents"))!;
