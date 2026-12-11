@@ -18,7 +18,7 @@ export function encryptMfaSecret(accountId:string,secret:Buffer){
  const data=Buffer.concat([cipher.update(secret),cipher.final()]);
  return Buffer.concat([iv,cipher.getAuthTag(),data]);
 }
-function decrypt(accountId:string,encoded:Buffer){
+export function decryptMfaSecret(accountId:string,encoded:Buffer){
  if(encoded.length!==48)throw new Error("Invalid encrypted secret");
  const cipher=createDecipheriv("aes-256-gcm",key(),encoded.subarray(0,12));
  cipher.setAAD(aad(accountId));cipher.setAuthTag(encoded.subarray(12,28));
@@ -29,7 +29,7 @@ interface MfaRow extends RowDataPacket {encrypted_secret:Buffer;last_used_step:n
 export async function consumeAdminTotp(accountId:string,code:string):Promise<boolean>{
  const [rows]=await getPool().execute<MfaRow[]>("SELECT m.encrypted_secret,m.last_used_step FROM admin_mfa_credentials m JOIN admin_accounts a ON a.id=m.account_id WHERE m.account_id=? AND m.verified_at IS NOT NULL AND a.active=1",[accountId]);
  if(rows.length!==1)return false;
- const row=rows[0],secret=decrypt(accountId,row.encrypted_secret);
+ const row=rows[0],secret=decryptMfaSecret(accountId,row.encrypted_secret);
  try{
   const step=verifyTotp(secret,code,row.last_used_step===null?null:Number(row.last_used_step));
   if(step===null)return false;

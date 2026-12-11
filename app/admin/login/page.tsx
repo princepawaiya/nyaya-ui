@@ -22,5 +22,5 @@ export default function AdminLogin(){
  <label className="block">Authenticator code<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required className="block w-full border rounded-lg p-3 mt-1"/></label>
  {error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}
  <button disabled={busy} className="w-full bg-[#102b40] text-white rounded-lg p-3 disabled:opacity-50">{busy?"Verifying…":"Secure sign in"}</button>
- </form><a href="/" className="block text-center underline text-sm mt-6">Return to empanelment portal</a></section></main>;
+ </form><a href="/admin/enroll" className="block text-center underline mt-4">Activate invited account</a><a href="/" className="block text-center underline text-sm mt-6">Return to empanelment portal</a></section></main>;
 }
