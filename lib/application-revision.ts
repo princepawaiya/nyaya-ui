@@ -20,7 +20,8 @@ export async function loadRevisionState(c:PoolConnection,reference:string,code:s
 export async function reviseApplication(reference:string,code:string,input:FormData,policies:Policies,presented:{rulesSha256:string;privacySha256:string},requestId:string,scan:(b:Buffer[])=>Promise<string>){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId))throw Error("Invalid revision request");
  const c=await getPool().getConnection();
- try{await c.beginTransaction();let state=await loadRevisionState(c,reference,code);if(!state||!state.allowed||!state.acceptance)throw Error("Revision unavailable");
+ try{await c.beginTransaction();const initialState=await loadRevisionState(c,reference,code);if(!initialState||!initialState.allowed||!initialState.acceptance)throw Error("Revision unavailable");
+ const state=initialState;
  const categories=state.docs.filter(d=>d.review_status==="scanned_clean").map(d=>String(d.category));
  const application=validateApplication(input,categories);if(!application.ok){await c.rollback();return {ok:false as const,errors:application.errors};}
  const acceptance=buildAcceptanceRecord(application,policies.rules,policies.privacy,presented);
@@ -32,7 +33,7 @@ export async function reviseApplication(reference:string,code:string,input:FormD
  await c.commit();
  const buffers=await Promise.all(application.documents.map(async d=>({category:d.category,bytes:Buffer.from(await d.file.arrayBuffer())})));
  const verdict=await scan(buffers.map(d=>d.bytes));if(verdict!=="clean")return {ok:false as const,errors:[verdict==="infected"?"One or more documents failed security screening.":"Document scanner temporarily unavailable. Please retry after checking your files."]};
- await c.beginTransaction();state=await loadRevisionState(c,reference,code);if(!state?.allowed||JSON.stringify({data:state.data,docs:state.docs,acceptance:state.acceptance})!==snapshot)throw Error("Application changed during screening");
+ await c.beginTransaction();const current=await loadRevisionState(c,reference,code);if(!current?.allowed||JSON.stringify({data:current.data,docs:current.docs,acceptance:current.acceptance})!==snapshot)throw Error("Application changed during screening");
  const stored=[];for(const d of buffers)stored.push({...await storeDocument(state.id,d.category,d.bytes),category:d.category});
  await c.execute("INSERT INTO application_revisions(id,application_id,previous_data,previous_acceptance,previous_documents,revised_data,revised_acceptance,revised_documents) VALUES(?,?,?,?,?,?,?,?)",[requestId,state.id,JSON.stringify(state.data),JSON.stringify(state.acceptance),JSON.stringify(state.docs),JSON.stringify(application.data),JSON.stringify(acceptance),JSON.stringify(stored)]);
  for(const d of stored)await c.execute("INSERT INTO application_documents(id,application_id,category,storage_key,media_type,byte_count,sha256,review_status) VALUES(?,?,?,?,?,?,?,'scanned_clean')",[d.id,state.id,d.category,d.storageKey,d.mediaType,d.byteCount,d.sha256]);

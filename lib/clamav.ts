@@ -46,7 +46,7 @@ export async function scanDocuments(files:Buffer[]):Promise<"clean"|"infected"|"
  const parent=path.join(b,"tests");const info=await stat(parent);
  if(!info.isDirectory()||(info.mode&0o077)!==0||await realpath(parent)!==parent)return "unavailable";
  dir=await mkdtemp(path.join(parent,"batch-"));
- const names=[];for(let i=0;i<files.length;i++){const name=path.join(dir,"document-"+i);await writeFile(name,files[i],{flag:"wx",mode:0o600});names.push(name);}
+ const names:string[]=[];for(let i=0;i<files.length;i++){const name=path.join(dir,"document-"+i);await writeFile(name,files[i],{flag:"wx",mode:0o600});names.push(name);}
  return await new Promise<"clean"|"infected"|"unavailable">(resolve=>{
  const child=spawn("/usr/bin/flock",["-n","-E","75",path.join(b,"scan.lock"),"/usr/bin/timeout","-k","5","40",path.join(p,"bin/clamscan"),"--database="+path.join(b,"database"),"--max-filesize=10M","--max-scansize=100M","--alert-exceeds-max=yes","--alert-encrypted=yes",...names],{env:{NODE_ENV:"production",PATH:"/usr/bin:/bin",LD_LIBRARY_PATH:p+"/lib:"+p+"/lib64",HOME:b,TMPDIR:dir},stdio:["ignore","pipe","pipe"]});
  let output="",failed=false;const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},45000);
