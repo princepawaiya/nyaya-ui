@@ -29,8 +29,8 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const id=randomUUID(),doc=await PDFDocument.create(),page=doc.addPage([842,595]);
  const font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
  page.drawRectangle({x:20,y:20,width:802,height:555,borderColor:rgb(.66,.52,.27),borderWidth:2});
- const lines=["Samanjasya Arbitration, Mediation & ODR Council","Certificate of Empanelment",name,String(d.panel),"Panel number: "+String(d.panel_number),"Approved tenure: "+d.start_date+" to "+d.end_date,"Certificate ID: "+id,"Issue date: "+today,"Institutional authority reference: "+String(d.authority_reference)];
- for(let i=0;i<lines.length;i++){const line=lines[i],f=i<3?bold:font;let size=i===0?18:i===1?28:i===2?22:12;while(size>8&&f.widthOfTextAtSize(line,size)>730)size--;page.drawText(line,{x:55,y:525-i*49,size,font:f,color:rgb(.06,.17,.25),maxWidth:730});}
+ const lines=["Samanjasya Arbitration, Mediation & ODR Council","Certificate of Empanelment",name,String(d.panel),"Application reference: "+reference.toUpperCase(),"Panel number: "+String(d.panel_number),"Approved tenure: "+d.start_date+" to "+d.end_date,"Certificate ID: "+id,"Issue date: "+today,"Institutional authority reference: "+String(d.authority_reference)];
+ for(let i=0;i<lines.length;i++){const line=lines[i],f=i<3?bold:font;let size=i===0?18:i===1?28:i===2?22:12;while(size>8&&f.widthOfTextAtSize(line,size)>730)size--;page.drawText(line,{x:55,y:525-i*46,size,font:f,color:rgb(.06,.17,.25),maxWidth:730});}
  const pdf=Buffer.from(await doc.save());
  await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf) VALUES(?,?,?,?,?)",[app.id,d.id,actor,id,pdf]);
  }else{
