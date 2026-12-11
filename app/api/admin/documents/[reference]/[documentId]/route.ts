@@ -27,9 +27,9 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{reference:st
  const suffix=ext[String(d.media_type)];if(!suffix){await c.rollback();return deny();}
  const bytes=await readDocument(String(d.application_id),String(d.id));
  if(bytes.length!==Number(d.byte_count)||createHash("sha256").update(bytes).digest("hex")!==d.sha256){await c.rollback();return deny();}
- await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'document_download')",[d.application_id,session.userId]);
+ await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'document_view')",[d.application_id,session.userId]);
  await c.commit();
- return new NextResponse(new Uint8Array(bytes),{headers:{...headers,"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="document-'+documentId+'.'+suffix+'"',"Content-Security-Policy":"default-src 'none'; sandbox"}});
+ return new NextResponse(new Uint8Array(bytes),{headers:{...headers,"Content-Type":String(d.media_type),"Content-Disposition":'inline; filename="document-'+documentId+'.'+suffix+'"',"Content-Security-Policy":"default-src 'none'; sandbox; frame-ancestors 'self'","X-Frame-Options":"SAMEORIGIN"}});
  }catch(e){await c.rollback();throw e;}finally{c.release();}
  }catch{return deny();}
 }
