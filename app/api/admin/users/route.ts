@@ -14,7 +14,7 @@ export async function POST(req:NextRequest){
  try{
  const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));const action=b?.action;
- if(!["create","reset","disable","roles","assign","unassign"].includes(action))return reply({ok:false},400);
+ if(!["create","reset","disable","roles","assign","unassign","grant_recovery","revoke_recovery"].includes(action))return reply({ok:false},400);
  const email=typeof b.email==="string"?b.email.trim().toLowerCase():"",name=typeof b.name==="string"?b.name.trim():"";
  const selected: string[]=Array.isArray(b.roles)&&b.roles.every((r:unknown)=>typeof r==="string")?[...new Set<string>(b.roles)]:[];
  if((action==="create"||action==="roles")&&(!selected.length||selected.some(r=>typeof r!=="string"||!roles.includes(r))))return reply({ok:false},400);
@@ -30,10 +30,10 @@ export async function POST(req:NextRequest){
  for(const role of selected)await c.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[id,role]);
  }else{
  const [target]=await c.execute<RowDataPacket[]>("SELECT a.id,EXISTS(SELECT 1 FROM admin_roles r WHERE r.account_id=a.id AND r.role='super_admin') AS protected FROM admin_accounts a WHERE a.id=? FOR UPDATE",[id]);if(!target.length||Number(target[0].protected)===1||id===s.userId)throw Error();
- if(action==="reset"||action==="disable"){
- await c.execute("UPDATE admin_accounts SET active=0,password_hash=? WHERE id=?",[hash??"disabled",id]);await c.execute("DELETE FROM admin_mfa_credentials WHERE account_id=?",[id]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
+ if(action==="grant_recovery"||action==="revoke_recovery"){if(action==="grant_recovery"){const [eligible]=await c.execute<RowDataPacket[]>("SELECT role FROM admin_roles WHERE account_id=? AND role IN (\x27scrutiny_officer\x27,\x27assessment_officer\x27,\x27committee_member\x27)",[id]);if(!eligible.length)throw Error();await c.execute("INSERT IGNORE INTO applicant_recovery_grants(account_id) VALUES(?)",[id]);}else await c.execute("DELETE FROM applicant_recovery_grants WHERE account_id=?",[id]);}else if(action==="reset"||action==="disable"){
+ await c.execute("DELETE FROM applicant_recovery_grants WHERE account_id=?",[id]);await c.execute("UPDATE admin_accounts SET active=0,password_hash=? WHERE id=?",[hash??"disabled",id]);await c.execute("DELETE FROM admin_mfa_credentials WHERE account_id=?",[id]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
  }else if(action==="roles"){
- await c.execute("DELETE FROM admin_roles WHERE account_id=?",[id]);for(const role of selected)await c.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[id,role]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
+ await c.execute("DELETE FROM applicant_recovery_grants WHERE account_id=?",[id]);await c.execute("DELETE FROM admin_roles WHERE account_id=?",[id]);for(const role of selected)await c.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[id,role]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
  }else{
  const reference=typeof b.reference==="string"?b.reference.trim().toUpperCase():"",authority=typeof b.authority==="string"?b.authority.trim():"";
  if(!/^SAM-[0-9]{4}-[0-9A-F-]{36}$/.test(reference)||action==="assign"&&(!authority||authority.length>255))throw Error();
