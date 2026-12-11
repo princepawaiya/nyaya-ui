@@ -182,16 +182,17 @@ export default function SamanjasyaEmpanelmentUI() {
   };
 
   const handleApplicationSubmit = async () => {
-    if (!accepted || screen !== "preview" || submitBusy || uncertain) return;
-    if (!submissionOpen) {setHasDraft(false);setScreen("confirmation");return;}
+    if (!accepted || !["apply","preview"].includes(screen) || submitBusy || uncertain) return;
+    if (!submissionOpen) {setSubmitMessage("Live submissions are currently unavailable. Your application has not been submitted.");return;}
     if (!policies) {setSubmitMessage("Approved policies are unavailable.");return;}
     const requestId=crypto.randomUUID();
+    setScreen("preview");window.scrollTo(0,0);
     setSubmitBusy(true);setSubmitMessage("");
     try {
       const values={...formData};
       if(!otherIndustry)delete values.otherIndustry;
       const result=await sendApplication(values,policies,requestId);
-      setReceipt(result);setHasDraft(false);setScreen("confirmation");
+      setReceipt(result);setHasDraft(false);setScreen("confirmation");window.scrollTo(0,0);
     }catch{
       setUncertain(true);
       setSubmitMessage("Submission could not be confirmed. Do not retry. Contact the institution with request ID: "+requestId);
@@ -913,7 +914,8 @@ export default function SamanjasyaEmpanelmentUI() {
           {/* BUTTONS */}
           <div className="mt-10 flex flex-wrap gap-4">
             <button onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
-            <button onClick={() => setScreen("preview")} className="px-6 py-3 bg-[#102b40] text-white rounded-xl">Preview Application</button>
+            <button type="button" onClick={() => {setScreen("preview");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border border-[#102b40] rounded-xl">Preview Application</button>
+            <button type="button" disabled={!accepted||!submissionOpen||!policies||submitBusy||uncertain} onClick={()=>{if(window.confirm("Submit your application to Samanjasya ODR?"))void handleApplicationSubmit();}} className="cursor-pointer px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":"Submit Application"}</button>
           </div>
           <p className="mt-3 text-sm text-gray-500">Session-only drafts are lost when this page is closed or refreshed. If available, use Save Draft for Later to store form details securely.</p>
 
@@ -932,12 +934,12 @@ export default function SamanjasyaEmpanelmentUI() {
             ))}
           </dl>
           <div className="mt-6 flex flex-wrap gap-4">
-            <button disabled={submitBusy||uncertain} onClick={() => setScreen("apply")} className="px-6 py-3 border rounded-xl">Edit Application</button>
-            <button disabled={!accepted||submitBusy||uncertain||(submissionOpen&&!policies)} onClick={() => { if (window.confirm(submissionOpen?"Submit your application to Samanjasya ODR?":"Complete this demonstration? No application will be submitted.")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Confirm Acceptance (Demo)"}</button>
+            <button disabled={submitBusy||uncertain} type="button" onClick={() => {setScreen("apply");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border rounded-xl">Edit Application</button>
+            <button disabled={!accepted||submitBusy||uncertain||!submissionOpen||!policies} onClick={() => { if (window.confirm(submissionOpen?"Submit your application to Samanjasya ODR?":"Complete this demonstration? No application will be submitted.")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Submissions unavailable"}</button>
           </div>
         </section>
       )}
-      {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}
+      {(screen==="preview"||screen==="apply")&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}
       {(screen==="resume"||screen==="status") && <section className="max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
         <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"Track Submitted Application"}</h2>
         <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>

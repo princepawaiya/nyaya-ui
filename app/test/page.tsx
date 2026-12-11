@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
 const QUESTIONS = [
   {
@@ -113,6 +113,9 @@ export default function TestPage() {
   const [resultData, setResultData] = useState<{score:number;passed:boolean}|null>(null);
   const [loading, setLoading] = useState(false);
 
+  const submitted=useRef(false);
+  const latestAnswers=useRef(answers);
+  latestAnswers.current=answers;
   // TIMER
   useEffect(() => {
     if (timeLeft <= 0) return;
@@ -121,7 +124,7 @@ export default function TestPage() {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          handleSubmit();
+
           return 0;
         }
         return prev - 1;
@@ -130,6 +133,8 @@ export default function TestPage() {
 
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(()=>{if(timeLeft===0&&!submitted.current&&!resultData)void handleSubmit(true);},[timeLeft]);
 
   const formatTime = () => {
     const min = Math.floor(timeLeft / 60);
@@ -144,9 +149,10 @@ export default function TestPage() {
     }));
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (automatic=false) => {
+    if(submitted.current)return;
 
-    if (Object.keys(answers).length < QUESTIONS.length) {
+    if (!automatic && Object.keys(latestAnswers.current).length < QUESTIONS.length) {
         const confirmPartial = window.confirm(
         "You have unanswered questions. Submit anyway?"
         );
@@ -154,18 +160,8 @@ export default function TestPage() {
     }
 
     try {
+        submitted.current=true;
         setLoading(true);
-
-        const applicationNumber = localStorage.getItem("applicationNumber");
-        const form = JSON.parse(localStorage.getItem("empanelmentForm") || "{}");
-
-        if (!applicationNumber) {
-        alert("Session expired. Please re-apply.");
-        router.push("/");
-        return;
-        }
-
-        const name = `${form.firstName || ""} ${form.lastName || ""}`;
 
         const res = await fetch("/api/test/submit", {
         method: "POST",
@@ -173,27 +169,23 @@ export default function TestPage() {
             "Content-Type": "application/json",
         },
         body: JSON.stringify({
-            answers,
-            applicationNumber,
-            name,
+            answers:latestAnswers.current,
         }),
         });
 
         const data = await res.json();
 
-        if (!data.success) {
+        if (!res.ok || !data.success) {
+        submitted.current=false;
         alert("Submission failed");
         return;
         }
 
         // ✅ STORE RESULT
-        setResultData({
-        ...data,
-        applicationNumber,
-        name,
-        });
+        setResultData({score:data.score,passed:data.passed});
 
     } catch (err) {
+        submitted.current=false;
         console.error(err);
         alert("Error submitting test");
     } finally {
@@ -339,13 +331,14 @@ if (resultData) {
         <button
           onClick={() => {
             const confirmSubmit = window.confirm(
-              "⚠️ Final Submission\n\nOnce submitted, you cannot retake the test.\n\nProceed?"
+              "⚠️ Final Submission\n\nThis is a practice assessment only.\n\nProceed?"
             );
             if (confirmSubmit) handleSubmit();
           }}
-          className="px-8 py-3 bg-[#7a1f1f] text-white rounded-xl font-semibold shadow-lg"
+          disabled={loading}
+          className="cursor-pointer disabled:opacity-50 px-8 py-3 bg-[#7a1f1f] text-white rounded-xl font-semibold shadow-lg"
         >
-          Submit Test
+          {loading?"Submitting…":"Submit Test"}
         </button>
       </div>
     </div>

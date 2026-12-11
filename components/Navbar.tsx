@@ -8,6 +8,7 @@ const links = [
   { href: "/why-nyaya-mandal", label: "Why Samanjasya ODR" },
   { href: "/legal-framework", label: "Legal Framework" },
   { href: "/eligibility", label: "Eligibility" },
+  { href: "/test", label: "Objective Test (Practice)" },
 ];
 
 export default function Navbar() {
