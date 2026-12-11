@@ -110,7 +110,7 @@ export default function TestPage() {
   const router = useRouter();
   const [timeLeft, setTimeLeft] = useState(20 * 60);
   const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [resultData, setResultData] = useState(null);
+  const [resultData, setResultData] = useState<{score:number;passed:boolean}|null>(null);
   const [loading, setLoading] = useState(false);
 
   // TIMER
@@ -202,14 +202,14 @@ export default function TestPage() {
     };
 
 if (resultData) {
-  const { score, passed, certificateGenerated, applicationNumber, name } = resultData;
+  const { score, passed } = resultData;
 
   const status =
     score >= 16
-      ? "Empanelled"
+      ? "Practice assessment passed"
       : score >= 12
-      ? "Conditional Empanelment"
-      : "Not Qualified";
+      ? "Practice assessment not passed"
+      : "Practice assessment not passed";
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#fff7f5] px-6">
@@ -227,9 +227,9 @@ if (resultData) {
         <div
           className={`inline-block px-4 py-2 rounded-full text-white text-sm font-semibold mb-6
           ${
-            status === "Empanelled"
+            status === "Practice assessment passed"
               ? "bg-green-600"
-              : status === "Conditional Empanelment"
+              : status === "Practice assessment not passed"
               ? "bg-yellow-500"
               : "bg-red-600"
           }`}
@@ -243,7 +243,7 @@ if (resultData) {
 
                 <p className="text-gray-700 text-sm leading-relaxed">
 
-                We appreciate your participation in the Nyaya Mandal Empanelment Assessment.
+                This practice assessment is provided for preparation only.
 
                 </p>
 
@@ -259,7 +259,7 @@ if (resultData) {
 
                 <p className="text-[#7a1f1f] font-medium text-sm">
 
-                You may submit a fresh application after <strong>6 months</strong>.
+                Official assessment and further steps are subject to the approved institutional process.
 
                 </p>
 
@@ -279,22 +279,9 @@ if (resultData) {
 
         )}
 
-        {/* ✅ CERTIFICATE DOWNLOAD */}
-        {certificateGenerated && (
-          <button
-            onClick={() => {
-              window.open(
-                `/api/test/download?applicationNumber=${applicationNumber}`,
-                "_blank"
-              );
-            }}
-            className="block w-full mb-4 px-6 py-3 bg-green-600 text-white rounded-xl font-semibold"
-          >
-            Download Certificate
-          </button>
-        )}
+        <p className="text-sm my-4">Practice results do not establish official assessment, eligibility, empanelment or certificate entitlement.</p>
 
-        <button
+                <button
           onClick={() => router.push("/")}
           className="w-full px-6 py-3 border border-[#7a1f1f] text-[#7a1f1f] rounded-xl"
         >
@@ -313,7 +300,7 @@ if (resultData) {
       {/* HEADER */}
       <div className="max-w-4xl mx-auto mb-6 flex justify-between items-center">
         <h1 className="text-2xl font-bold text-[#7a1f1f]">
-          Arbitrator Empanelment Test
+          Arbitrator Practice Assessment
         </h1>
 
         <div className="text-lg font-semibold text-red-600">
