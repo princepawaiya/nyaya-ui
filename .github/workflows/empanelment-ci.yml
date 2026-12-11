@@ -22,13 +22,6 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: npm install --package-lock-only --ignore-scripts
-      - name: Emit lockfile patch for review
-        run: git diff -- package-lock.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: repaired-package-lock
-          path: package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
