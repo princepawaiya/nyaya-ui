@@ -1,0 +1,22 @@
+import {NextRequest,NextResponse} from "next/server";
+import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
+import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
+import {getPool} from "../../../../lib/mysql-pool";
+import type {RowDataPacket} from "mysql2";
+export const runtime="nodejs";
+export async function POST(req:NextRequest){
+ const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
+ const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
+ if(!session||!session.roles.includes("registrar"))return reply(403);
+ const reader=req.body?.getReader();if(!reader)return reply(400);
+ let size=0;const chunks:Uint8Array[]=[];
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return reply(413);}chunks.push(value);}}catch{return reply(400);}
+ let data;try{data=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{return reply(400);}
+ if(!data||typeof data.reference!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(data.reference)||!["pending_verification","clarification_required","ready_for_eligibility_review"].includes(data.outcome)||typeof data.notes!=="string"||!data.notes.trim()||data.notes.length>2000)return reply(400);
+ const c=await getPool().getConnection();
+ try{await c.beginTransaction();const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[data.reference]);if(!rows.length){await c.rollback();return reply(404);}
+ await c.execute("INSERT INTO application_scrutiny(application_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[rows[0].id,session.userId,data.outcome,data.notes.trim()]);
+ await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'preliminary_scrutiny_recorded')",[rows[0].id,session.userId]);await c.commit();return reply(201);
+ }catch{await c.rollback();return reply(503);}finally{c.release();}
+}
