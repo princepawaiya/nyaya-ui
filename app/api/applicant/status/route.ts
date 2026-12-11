@@ -1,0 +1,34 @@
+import {NextResponse} from "next/server";
+import {createHash,timingSafeEqual} from "node:crypto";
+import {getPool} from "../../../../lib/mysql-pool";
+import type {RowDataPacket} from "mysql2";
+export const runtime="nodejs";
+const enabled=()=>process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED==="true";
+const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
+export async function GET(){return reply({available:enabled()});}
+export async function POST(req:Request){
+ if(!enabled())return reply({ok:false},503);
+ if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
+ try{
+ const c=await getPool().getConnection();
+ try{
+ await c.beginTransaction();
+ const scope=createHash("sha256").update("applicant-tracking:global").digest("hex"),window=Math.floor(Date.now()/60000);
+ await c.execute("INSERT IGNORE INTO admin_login_limits(scope_hash,window_id,attempts) VALUES(?,?,0)",[scope,window]);
+ const [limits]=await c.execute<RowDataPacket[]>("SELECT window_id,attempts FROM admin_login_limits WHERE scope_hash=? FOR UPDATE",[scope]);
+ if(!limits[0])throw Error("Counter unavailable");
+ const n=Number(limits[0].window_id)===window?Number(limits[0].attempts):0;
+ if(n>=30){await c.rollback();return reply({ok:false},429);}
+ await c.execute("UPDATE admin_login_limits SET window_id=?,attempts=? WHERE scope_hash=?",[window,n+1,scope]);await c.commit();
+ }catch(e){await c.rollback();throw e;}finally{c.release();}
+ const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
+ const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
+ const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(b.reference.trim())||!/^[A-Za-z0-9_-]{43}$/.test(b.code.trim()))return reply({ok:false},400);
+ const [rows]=await getPool().execute<RowDataPacket[]>("SELECT t.access_hash FROM applicant_tracking t JOIN applications a ON a.id=t.application_id WHERE a.reference=?",[b.reference.trim().toUpperCase()]);
+ const stored=String(rows[0]?.access_hash??"0".repeat(64)),actual=createHash("sha256").update(b.code.trim()).digest("hex");
+ if(!/^[a-f0-9]{64}$/.test(stored)||!timingSafeEqual(Buffer.from(stored),Buffer.from(actual))||!rows.length)return reply({ok:false},404);
+ // Do not publish internal decisions or observations without a separate approved release mechanism.
+ return reply({ok:true,status:"Application received — contact the institution for further updates."});
+ }catch{return reply({ok:false},503);}
+}

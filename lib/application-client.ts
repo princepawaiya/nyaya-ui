@@ -22,6 +22,6 @@ export async function sendApplication(values:Record<string,unknown>,policies:Pol
  body.set("privacySha256",policies.privacy.sha256);
  const response=await fetch("/api/applications/submit",{method:"POST",headers:{"x-request-id":requestId},body,cache:"no-store"});
  const result=await response.json();
- if(!response.ok||result.ok!==true||typeof result.reference!=="string") throw new Error("Application not confirmed. Please retain your request reference and contact the institution before retrying.");
- return {reference:result.reference as string,acceptedAt:result.acceptedAt as string};
+ if(!response.ok||result.ok!==true||typeof result.reference!=="string"||typeof result.trackingCode!=="string") throw new Error("Application not confirmed. Please retain your request reference and contact the institution before retrying.");
+ return {reference:result.reference as string,acceptedAt:result.acceptedAt as string,trackingCode:result.trackingCode as string};
 }

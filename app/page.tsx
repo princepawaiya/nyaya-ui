@@ -110,7 +110,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
-  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string}|null>(null);
+  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string;trackingCode:string}|null>(null);
   const [uncertain, setUncertain] = useState(false);
   useEffect(() => { let active=true; fetch("/api/applications/submit",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(r=>{if(active)setSubmissionOpen(r?.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   const [hasDraft, setHasDraft] = useState(false);
@@ -121,6 +121,10 @@ export default function SamanjasyaEmpanelmentUI() {
   const [draftPrivacyAcknowledged, setDraftPrivacyAcknowledged] = useState(false);
   const [draftService, setDraftService] = useState(false);
   const [statusResult, setStatusResult] = useState("");
+  const [trackingReference,setTrackingReference]=useState("");
+  const [trackingAvailable,setTrackingAvailable]=useState(false);
+  useEffect(()=>{fetch("/api/applicant/status",{cache:"no-store"}).then(r=>r.json()).then(r=>setTrackingAvailable(r.available===true)).catch(()=>{});},[]);
+  async function trackApplication(){if(draftBusy)return;setDraftBusy(true);setStatusResult("");setDraftMessage("");try{const r=await fetch("/api/applicant/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference,code:accessCode}),cache:"no-store"});const v=await r.json();if(!r.ok||v.ok!==true)throw Error("Application unavailable. Check your reference and private tracking code.");setStatusResult(v.status);setAccessCode("");}catch(e){setDraftMessage(e instanceof Error?e.message:"Tracking unavailable.");}finally{setDraftBusy(false);}}
   useEffect(() => { let active=true; fetch("/api/applicant/draft",{cache:"no-store"}).then(r=>r.json()).then(r=>{if(active)setDraftService(r.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   async function draftRequest(action:string,token:string,data?:Record<string,unknown>){
     const response=await fetch("/api/applicant/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,data,privacyAcknowledged:draftPrivacyAcknowledged,privacySha256:policies?.privacy.sha256}),cache:"no-store"});
@@ -206,6 +210,7 @@ export default function SamanjasyaEmpanelmentUI() {
           <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
           <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
+          {receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
           <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
@@ -325,7 +330,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   </button>
                   <button disabled={!hasDraft&&!draftService} onClick={() => {setDraftMessage("");setScreen(hasDraft?"apply":"resume");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Resume Existing Application</button>
-                  <button disabled={!draftService} onClick={()=>{setDraftMessage("");setStatusResult("");setAccessCode("");setScreen("status");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Track Submitted Application</button>
+                  <button disabled={!trackingAvailable} onClick={()=>{setDraftMessage("");setStatusResult("");setAccessCode("");setTrackingReference("");setScreen("status");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Track Submitted Application</button>
 
                   <button
 
@@ -937,7 +942,8 @@ export default function SamanjasyaEmpanelmentUI() {
         <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"Track Submitted Application"}</h2>
         <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>
         <input type="password" autoComplete="off" value={accessCode} onChange={e=>setAccessCode(e.target.value)} aria-label="Private access code" className="w-full mt-4 p-3 border rounded-xl"/>
-        <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()} onClick={resumeDraft} className="bg-[#102b40] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
+        {screen==="status"&&<input value={trackingReference} onChange={e=>setTrackingReference(e.target.value)} placeholder="Application reference" className="w-full mt-3 p-3 border rounded" aria-label="Application reference"/>}
+        <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()||(screen==="status"&&!trackingReference.trim())} onClick={screen==="status"?trackApplication:resumeDraft} className="bg-[#102b40] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
         {draftMessage&&<p role="status" className="mt-4">{draftMessage}</p>}
         {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}
       </section>}
