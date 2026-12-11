@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
 import type {RowDataPacket} from "mysql2";
 import {NextResponse} from "next/server";
-import {createDraft,saveDraft,getDraft,draftsEnabled} from "../../../../lib/applicant-drafts";
+import {createDraft,saveDraft,getDraft,deleteDraft,draftsEnabled} from "../../../../lib/applicant-drafts";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
 const response=(body:unknown,status=200)=>NextResponse.json(body,{status,headers});
@@ -40,6 +40,7 @@ export async function POST(request:Request){
   }
   if(body.action==="create")return response({ok:true,...await createDraft(body.data)},201);
   if(typeof body.token!=="string")return response({ok:false},400);
+  if(body.action==="delete")return await deleteDraft(body.token)?response({ok:true}):response({ok:false},404);
   if(body.action==="resume"){const draft=await getDraft(body.token);return draft?response({ok:true,...draft}):response({ok:false},404);}
   if(body.action==="save")return await saveDraft(body.token,body.data)?response({ok:true}):response({ok:false},404);
   return response({ok:false},400);

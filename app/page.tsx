@@ -138,6 +138,12 @@ export default function SamanjasyaEmpanelmentUI() {
       setHasDraft(true);setDraftMessage("Draft details saved. Keep your private access code safe. Documents must be selected again when resuming on another device.");
     }catch(e){setDraftMessage(e instanceof Error?e.message:"Unable to save draft.");}finally{setDraftBusy(false);}
   }
+  async function removeDraft(){
+    if(draftBusy||!draftToken||!window.confirm("Permanently delete this saved draft?"))return;
+    setDraftBusy(true);setDraftMessage("");
+    try{await draftRequest("delete",draftToken);setDraftToken("");setFormData({industries:[]});setOtherIndustry(false);setHasDraft(false);setDraftPrivacyAcknowledged(false);setScreen("landing");}
+    catch(e){setDraftMessage(e instanceof Error?e.message:"Unable to delete draft.");}finally{setDraftBusy(false);}
+  }
   async function resumeDraft(){
     if(draftBusy)return;setDraftBusy(true);setDraftMessage("");setStatusResult("");
     try{
@@ -896,7 +902,7 @@ export default function SamanjasyaEmpanelmentUI() {
           {draftService && <div className="mt-6 bg-white border rounded-xl p-5">
             <label className="flex gap-3 mb-4 text-sm"><input type="checkbox" checked={draftPrivacyAcknowledged} disabled={!policies} onChange={e=>setDraftPrivacyAcknowledged(e.target.checked)}/><span>I acknowledge the <a href={policies?.privacy.url ?? "/privacy-notice"} target="_blank" rel="noopener noreferrer" className="underline">Privacy Notice</a> and request encrypted storage of my draft details for later completion. Documents are not saved with drafts.</span></label>
             <button disabled={draftBusy||!policies||!draftPrivacyAcknowledged} onClick={persistDraft} className="px-5 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
-            {draftToken && <div className="mt-4"><p className="font-semibold">Private draft access code</p><input readOnly value={draftToken} className="w-full border rounded p-2 mt-2" aria-label="Private draft access code"/><p className="text-sm mt-2">Keep this code private. Anyone holding it can access this draft. It cannot be recovered if lost.</p></div>}
+            {draftToken && <div className="mt-4"><p className="font-semibold">Private draft access code</p><input readOnly value={draftToken} className="w-full border rounded p-2 mt-2" aria-label="Private draft access code"/><p className="text-sm mt-2">Keep this code private. Anyone holding it can access this draft. It cannot be recovered if lost. Unsaved submissions are not created by this action. Saved draft access expires after 30 days without an update.</p><button disabled={draftBusy} onClick={removeDraft} className="mt-3 underline text-sm">Delete saved draft permanently</button></div>}
           </div>}
           {draftMessage && <p role="status" className="mt-3 text-sm">{draftMessage}</p>}
           {/* BUTTONS */}
