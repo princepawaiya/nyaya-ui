@@ -1,0 +1,27 @@
+name: Empanelment CI
+on:
+  push:
+    branches: [samanjasya-odr-empanelment]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SAMANJASYA_SUBMISSIONS_ENABLED: 'false'
+      SAMANJASYA_ADMIN_LOGIN_ENABLED: 'false'
+      SAMANJASYA_REVIEW_RECORDING_ENABLED: 'false'
+      SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
