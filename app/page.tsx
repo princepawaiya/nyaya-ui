@@ -118,17 +118,18 @@ export default function SamanjasyaEmpanelmentUI() {
   const [accessCode, setAccessCode] = useState("");
   const [draftMessage, setDraftMessage] = useState("");
   const [draftBusy, setDraftBusy] = useState(false);
+  const [draftPrivacyAcknowledged, setDraftPrivacyAcknowledged] = useState(false);
   const [draftService, setDraftService] = useState(false);
   const [statusResult, setStatusResult] = useState("");
   useEffect(() => { let active=true; fetch("/api/applicant/draft",{cache:"no-store"}).then(r=>r.json()).then(r=>{if(active)setDraftService(r.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   async function draftRequest(action:string,token:string,data?:Record<string,unknown>){
-    const response=await fetch("/api/applicant/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,data}),cache:"no-store"});
+    const response=await fetch("/api/applicant/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,data,privacyAcknowledged:draftPrivacyAcknowledged,privacySha256:policies?.privacy.sha256}),cache:"no-store"});
     const result=await response.json();
     if(!response.ok||result.ok!==true)throw Error("Unable to access draft. Check your access code or try again later.");
     return result;
   }
   async function persistDraft(){
-    if(draftBusy)return;
+    if(draftBusy||!policies||!draftPrivacyAcknowledged)return;
     setDraftBusy(true);setDraftMessage("");
     try{
       const data=Object.fromEntries(Object.entries(formData).filter(([k,v])=>!["declarationTruth","declarationDiscretion","declarationConsent","rulesAccepted"].includes(k)&&(typeof v==="string"||Array.isArray(v))));
@@ -158,7 +159,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const [policies, setPolicies] = useState<PolicyVersions | null>(null);
   useEffect(() => {
     let active = true;
-    fetchPolicyVersions().then(value => { if (active) { setPolicies(value); setFormData(prev => ({...prev, rulesAccepted:false, declarationConsent:false})); } }).catch(() => { if (active) setPolicies(null); });
+    fetchPolicyVersions().then(value => { if (active) { setPolicies(value); setDraftPrivacyAcknowledged(false); setFormData(prev => ({...prev, rulesAccepted:false, declarationConsent:false})); } }).catch(() => { if (active) setPolicies(null); });
     return () => { active = false; };
   }, []);
   const accepted = ["declarationTruth", "declarationDiscretion", "declarationConsent", "rulesAccepted"].every(key => formData[key] === true) && Boolean(formData.declarationName?.trim()) && Boolean(formData.declarationDate);
@@ -199,7 +200,7 @@ export default function SamanjasyaEmpanelmentUI() {
           <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
           <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
-          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setScreen("landing"); }}>Return to portal</button>
+          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
       {screen === "landing" && (
@@ -893,7 +894,8 @@ export default function SamanjasyaEmpanelmentUI() {
           </div>
 
           {draftService && <div className="mt-6 bg-white border rounded-xl p-5">
-            <button disabled={draftBusy} onClick={persistDraft} className="px-5 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
+            <label className="flex gap-3 mb-4 text-sm"><input type="checkbox" checked={draftPrivacyAcknowledged} disabled={!policies} onChange={e=>setDraftPrivacyAcknowledged(e.target.checked)}/><span>I acknowledge the <a href={policies?.privacy.url ?? "/privacy-notice"} target="_blank" rel="noopener noreferrer" className="underline">Privacy Notice</a> and request encrypted storage of my draft details for later completion. Documents are not saved with drafts.</span></label>
+            <button disabled={draftBusy||!policies||!draftPrivacyAcknowledged} onClick={persistDraft} className="px-5 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
             {draftToken && <div className="mt-4"><p className="font-semibold">Private draft access code</p><input readOnly value={draftToken} className="w-full border rounded p-2 mt-2" aria-label="Private draft access code"/><p className="text-sm mt-2">Keep this code private. Anyone holding it can access this draft. It cannot be recovered if lost.</p></div>}
           </div>}
           {draftMessage && <p role="status" className="mt-3 text-sm">{draftMessage}</p>}
