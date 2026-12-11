@@ -122,10 +122,11 @@ export default function SamanjasyaEmpanelmentUI() {
   const [draftPrivacyAcknowledged, setDraftPrivacyAcknowledged] = useState(false);
   const [draftService, setDraftService] = useState(false);
   const [statusResult, setStatusResult] = useState("");
+  const [statusDetails,setStatusDetails]=useState<{observations?:{message:string;recorded_at:string}[];documents?:string[];certificateAvailable?:boolean;canUpload?:boolean}|null>(null);
   const [trackingReference,setTrackingReference]=useState("");
   const [trackingAvailable,setTrackingAvailable]=useState(false);
   useEffect(()=>{fetch("/api/applicant/status",{cache:"no-store"}).then(r=>r.json()).then(r=>setTrackingAvailable(r.available===true)).catch(()=>{});},[]);
-  async function trackApplication(){if(draftBusy)return;setDraftBusy(true);setStatusResult("");setDraftMessage("");try{const r=await fetch("/api/applicant/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference,code:accessCode}),cache:"no-store"});const v=await r.json();if(!r.ok||v.ok!==true)throw Error("Application unavailable. Check your reference and private tracking code.");setStatusResult(v.status);setAccessCode("");}catch(e){setDraftMessage(e instanceof Error?e.message:"Tracking unavailable.");}finally{setDraftBusy(false);}}
+  async function trackApplication(){if(draftBusy)return;setDraftBusy(true);setStatusResult("");setStatusDetails(null);setDraftMessage("");try{const r=await fetch("/api/applicant/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference,code:accessCode}),cache:"no-store"});const v=await r.json();if(!r.ok||v.ok!==true)throw Error("Application unavailable. Check your reference and private tracking code.");setStatusResult(v.status);setStatusDetails(v);}catch(e){setDraftMessage(e instanceof Error?e.message:"Tracking unavailable.");}finally{setDraftBusy(false);}}
   useEffect(() => { let active=true; fetch("/api/applicant/draft",{cache:"no-store"}).then(r=>r.json()).then(r=>{if(active)setDraftService(r.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   async function draftRequest(action:string,token:string,data?:Record<string,unknown>){
     const response=await fetch("/api/applicant/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,data,privacyAcknowledged:draftPrivacyAcknowledged,privacySha256:policies?.privacy.sha256}),cache:"no-store"});
@@ -219,7 +220,7 @@ export default function SamanjasyaEmpanelmentUI() {
           <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
           <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
-          {receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
+          {receipt&&<button type="button" className="cursor-pointer underline mt-3" onClick={()=>{setTrackingReference(receipt.reference);setAccessCode(receipt.trackingCode);setStatusResult("");setStatusDetails(null);setScreen("status");}}>View Application Status</button>}{receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
           <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
@@ -338,8 +339,8 @@ export default function SamanjasyaEmpanelmentUI() {
                     Apply for Empanelment
 
                   </button>
-                  <button disabled={!hasDraft&&!draftService} onClick={() => {setDraftMessage("");setScreen(hasDraft?"apply":"resume");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Resume Existing Application</button>
-                  <button disabled={!trackingAvailable} onClick={()=>{setDraftMessage("");setStatusResult("");setAccessCode("");setTrackingReference("");setScreen("status");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Track Submitted Application</button>
+                  <button disabled={!hasDraft&&!draftService} onClick={() => {setDraftMessage("");setScreen(hasDraft?"apply":"resume");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Resume Saved Draft</button>
+                  <button disabled={!trackingAvailable} onClick={()=>{setDraftMessage("");setStatusResult("");setAccessCode("");setTrackingReference("");setScreen("status");}} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">View Application Status</button>
 
                   <button
 
@@ -959,7 +960,7 @@ export default function SamanjasyaEmpanelmentUI() {
         {screen==="status"&&<input value={trackingReference} onChange={e=>setTrackingReference(e.target.value)} placeholder="Application reference" className="w-full mt-3 p-3 border rounded" aria-label="Application reference"/>}
         <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()||(screen==="status"&&!trackingReference.trim())} onClick={screen==="status"?trackApplication:resumeDraft} className="bg-[#102b40] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
         {draftMessage&&<p role="status" className="mt-4">{draftMessage}</p>}
-        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}
+        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4"><h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#102b40] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
       </section>}
     </div>
   );

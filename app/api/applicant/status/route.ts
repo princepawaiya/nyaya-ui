@@ -32,6 +32,9 @@ export async function POST(req:Request){
  // Never expose internal notes, scores, officer identities or unreleased outcomes.
  if(process.env.SAMANJASYA_PROGRESS_UPDATES_ENABLED!=="true")return reply({ok:true,status:"Application received — contact the institution for further updates."});
  const id=rows[0].application_id;
+ const [observations]=await getPool().execute<RowDataPacket[]>("SELECT message,recorded_at FROM applicant_observations WHERE application_id=? ORDER BY id DESC LIMIT 100",[id]);
+ const [documents]=await getPool().execute<RowDataPacket[]>("SELECT category FROM application_documents WHERE application_id=?",[id]);
+ const [cert]=await getPool().execute<RowDataPacket[]>("SELECT c.certificate_number FROM institutional_certificates c JOIN institutional_decisions d ON d.id=c.decision_id AND d.application_id=c.application_id WHERE c.application_id=? AND c.revoked_at IS NULL AND d.outcome=\x27approved\x27 AND UTC_DATE() BETWEEN d.starts_on AND d.ends_on",[id]);
  const [progress]=await getPool().execute<RowDataPacket[]>("SELECT (SELECT outcome FROM application_scrutiny WHERE application_id=? ORDER BY id DESC LIMIT 1) AS scrutiny,(SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1) AS eligibility,(SELECT outcome FROM application_assessment_records WHERE application_id=? ORDER BY id DESC LIMIT 1) AS assessment,(SELECT outcome FROM application_training_records WHERE application_id=? ORDER BY id DESC LIMIT 1) AS training,EXISTS(SELECT 1 FROM institutional_decisions WHERE application_id=?) AS decision_recorded",[id,id,id,id,id]);
  const p=progress[0];
  let status="Application received";
@@ -43,6 +46,8 @@ export async function POST(req:Request){
   else if(p.eligibility||p.scrutiny==="ready_for_eligibility_review")status="Eligibility review";
   else if(p.scrutiny)status="Preliminary scrutiny";
  }
- return reply({ok:true,status});
+ const certificateAvailable=process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED==="true"&&cert.length>0;
+ if(certificateAvailable)status="Empanelled — certificate available";
+ return reply({ok:true,status,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:p?.scrutiny==="clarification_required"&&Number(p.decision_recorded)===0});
  }catch{return reply({ok:false},503);}
 }
