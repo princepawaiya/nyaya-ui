@@ -5,11 +5,13 @@ import { approvedPolicies } from "../../../../lib/approved-policies";
 import { reserve, markOutcome } from "../../../../lib/submission-requests";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
+// Fail closed until a real malware scanner and public request controls are installed.
+const securityReady=():boolean=>false;
+const submissionsAvailable=()=>process.env.SAMANJASYA_SUBMISSIONS_ENABLED==="true"&&securityReady();
+export async function GET(){return NextResponse.json({available:submissionsAvailable()},{headers});}
 export async function POST(request:Request){
  if(process.env.SAMANJASYA_SUBMISSIONS_ENABLED!=="true") return NextResponse.json({success:false,message:"Applications are not open."},{status:503,headers});
- // Fail closed until a real malware scanner and public request controls are installed.
- const securityReady=():boolean=>false;
- if(!securityReady()) return NextResponse.json({success:false,message:"Application service unavailable."},{status:503,headers});
+ if(!submissionsAvailable()) return NextResponse.json({success:false,message:"Application service unavailable."},{status:503,headers});
  const size=Number(request.headers.get("content-length"));
  if(!Number.isSafeInteger(size)||size<=0||size>64*1024*1024) return NextResponse.json({success:false,message:"Invalid request size."},{status:413,headers});
  try {
