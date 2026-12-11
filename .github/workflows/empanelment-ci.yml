@@ -24,4 +24,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Synthetic submission integration tests (no production services)
+        run: |
+          npx tsc scripts/test-submission.ts --outDir /tmp/samanjasya-ci-tests --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+          node /tmp/samanjasya-ci-tests/scripts/test-submission.js
       - run: npm run build
