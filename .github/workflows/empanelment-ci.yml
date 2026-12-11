@@ -28,4 +28,16 @@ jobs:
         run: |
           npx tsc scripts/test-submission.ts --outDir /tmp/samanjasya-ci-tests --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
           node /tmp/samanjasya-ci-tests/scripts/test-submission.js
+      - name: Institutional workflow tests (isolated MariaDB)
+        run: |
+          docker run --rm -d --name sam-ci-db -e MARIADB_ROOT_PASSWORD=synthetic-root -e MARIADB_DATABASE=sam_ci -e MARIADB_USER=sam_ci -e MARIADB_PASSWORD=synthetic-only -p 127.0.0.1:33077:3306 mariadb:11.4
+          trap 'docker rm -f sam-ci-db >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec sam-ci-db healthcheck.sh --connect --innodb_initialized; then break; fi
+            sleep 2
+          done
+          docker exec sam-ci-db healthcheck.sh --connect --innodb_initialized
+          npx tsc scripts/test-institutional.ts --outDir .ci-institutional --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+          node .ci-institutional/scripts/test-institutional.js
+          rm -rf .ci-institutional
       - run: npm run build
