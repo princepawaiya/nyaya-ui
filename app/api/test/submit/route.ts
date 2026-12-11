@@ -1,23 +1,16 @@
-import { NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
-import { generateCertificate } from "@/lib/generateCertificate";
-
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-
-    const { answers, applicationNumber, name } = body;
-
-    if (!answers || !applicationNumber) {
-      return NextResponse.json(
-        { success: false, message: "Invalid request" },
-        { status: 400 }
-      );
-    }
-
-    // ✅ Correct answers
-    const correctAnswers = [
+import {NextResponse} from "next/server";
+export const runtime="nodejs";
+export async function POST(req:Request){
+ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
+ if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({success:false},403);
+ if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({success:false},415);
+ try{
+ const reader=req.body?.getReader();if(!reader)return reply({success:false},400);
+ const chunks:Uint8Array[]=[];let size=0;
+ while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return reply({success:false},413);}chunks.push(value);}
+ const {answers}=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ if(!answers||typeof answers!=="object"||Array.isArray(answers))return reply({success:false},400);
+ const correctAnswers = [
       "Written",
       "Its own jurisdiction",
       "Sole arbitrator unless otherwise agreed",
@@ -39,71 +32,10 @@ export async function POST(req: Request) {
       "Parties agree otherwise",
       "Final and binding",
     ];
-
-    let score = 0;
-
-    Object.entries(answers).forEach(([index, ans]) => {
-      if (ans === correctAnswers[Number(index)]) score++;
-    });
-
-    // 📁 Locate folder
-    const basePath = path.join(process.cwd(), "storage");
-
-    const folderName = fs.readdirSync(basePath).find((f) =>
-      f.startsWith(applicationNumber)
-    );
-
-    if (!folderName) {
-      return NextResponse.json(
-        { success: false, message: "User folder not found" },
-        { status: 404 }
-      );
-    }
-
-    const userFolderPath = path.join(basePath, folderName);
-
-    // 🧾 Save result
-    const resultData = {
-      score,
-      passed: score >= 16,
-      completedAt: new Date().toISOString(),
-    };
-
-    fs.writeFileSync(
-      path.join(userFolderPath, "test-result.json"),
-      JSON.stringify(resultData, null, 2)
-    );
-
-    // 🎓 Certificate
-    let certificateGenerated = false;
-
-    if (score >= 16) {
-      const pdfBytes = await generateCertificate({
-        name,
-        applicationNumber,
-      });
-
-      fs.writeFileSync(
-        path.join(userFolderPath, "certificate.pdf"),
-        pdfBytes
-      );
-
-      certificateGenerated = true;
-    }
-
-    return NextResponse.json({
-      success: true,
-      score,
-      passed: score >= 16,
-      certificateGenerated,
-    });
-
-  } catch (err: any) {
-    console.error("TEST SUBMIT ERROR:", err);
-
-    return NextResponse.json(
-      { success: false, message: err?.message || "Server error" },
-      { status: 500 }
-    );
-  }
+ if(Object.entries(answers).some(([k,v])=>!/^(0|[1-9]|1[0-9])$/.test(k)||typeof v!=="string"||v.length>255))return reply({success:false},400);
+ const score=correctAnswers.reduce((n,a,i)=>n+(answers[i]===a?1:0),0);
+ // Legacy assessment is practice feedback only. Never mutate applicant records,
+ // issue certificates or confer eligibility using this unauthenticated endpoint.
+ return reply({success:true,score,passed:score>=16,certificateGenerated:false,practiceOnly:true});
+ }catch{return reply({success:false},400);}
 }
