@@ -107,6 +107,7 @@ const Select = ({ name, value, onChange, children }: SelectProps) => {
 export default function SamanjasyaEmpanelmentUI() {
 
   const [screen, setScreen] = useState("landing");
+  const [hasDraft, setHasDraft] = useState(false);
 
   const router = useRouter();
 
@@ -122,7 +123,6 @@ export default function SamanjasyaEmpanelmentUI() {
     fetchPolicyVersions().then(value => { if (active) { setPolicies(value); setFormData(prev => ({...prev, rulesAccepted:false, declarationConsent:false})); } }).catch(() => { if (active) setPolicies(null); });
     return () => { active = false; };
   }, []);
-  const loading = false;
   const accepted = ["declarationTruth", "declarationDiscretion", "declarationConsent", "rulesAccepted"].every(key => formData[key] === true) && Boolean(formData.declarationName?.trim()) && Boolean(formData.declarationDate);
 
   const handleChange = (name: string, value: any) => {
@@ -133,7 +133,8 @@ export default function SamanjasyaEmpanelmentUI() {
   };
 
   const handleApplicationSubmit = () => {
-    if (!accepted) return;
+    if (!accepted || screen !== "preview") return;
+    setHasDraft(false);
     setScreen("confirmation");
   };
 
@@ -216,7 +217,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                 <h1 className="text-4xl md:text-6xl font-extrabold tracking-wide">
 
-                  CALL FOR APPLICATIONS
+                  Join Samanjasya ODR as a Neutral
 
                 </h1>
 
@@ -236,7 +237,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <div className="px-4 py-2 bg-white/10 border border-white/20 rounded-full">
 
-                    Preview — Applications Not Open
+                    Applications Not Open — Demonstration Only
 
                   </div>
 
@@ -258,15 +259,17 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <button
 
-                    onClick={() => setScreen("apply")}
+                    onClick={() => { setHasDraft(true); setScreen("apply"); }}
 
                     className="px-6 py-3 bg-white text-[#102b40] font-semibold rounded-xl shadow-md hover:scale-105 transition"
 
                   >
 
-                    Preview Application
+                    Apply for Empanelment
 
                   </button>
+                  <button disabled={!hasDraft} onClick={() => setScreen("apply")} className="px-6 py-3 border border-white text-white rounded-xl disabled:opacity-50">Resume Existing Application</button>
+                  <button disabled className="px-6 py-3 border border-white text-white rounded-xl opacity-50">Track Submitted Application</button>
 
                   <button
 
@@ -308,7 +311,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   </a>
 
                 </div>
-
+                <p className="mt-4 text-sm opacity-90">Demonstration only. Drafts can be resumed in this open browser page; live submission and status tracking are not yet available. Use fictional information only.</p>
                 </div>
 
               </div>
@@ -369,10 +372,10 @@ export default function SamanjasyaEmpanelmentUI() {
 
               <div className="mt-10 flex gap-4">
                 <button
-                  onClick={() => setScreen("apply")}
+                  onClick={() => { setHasDraft(true); setScreen("apply"); }}
                   className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl flex items-center gap-2"
                 >
-                  Preview Application <ArrowRight size={16} />
+                  Apply for Empanelment <ArrowRight size={16} />
                 </button>
 
                 <button
@@ -670,6 +673,7 @@ export default function SamanjasyaEmpanelmentUI() {
                       <input
                         type="checkbox"
                         className="accent-[#102b40]"
+                        checked={(formData.industries || []).includes(industry)}
                         onChange={(e) => {
                           const existing = formData.industries || [];
 
@@ -692,6 +696,7 @@ export default function SamanjasyaEmpanelmentUI() {
                     <input
                       type="checkbox"
                       className="accent-[#102b40]"
+                      checked={otherIndustry}
                       onChange={(e) => setOtherIndustry(e.target.checked)}
                     />
                     <span>Other (Specify)</span>
@@ -838,35 +843,32 @@ export default function SamanjasyaEmpanelmentUI() {
           </div>
 
           {/* BUTTONS */}
-          <div className="mt-10 flex gap-4">
-            <button disabled className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">
-              Save Draft
-            </button>
-
-            <button
-              disabled={!accepted}
-              onClick={() => {
-                const confirmSubmit = window.confirm(
-                  "⚠️ Final Submission Warning\n\n" +
-                  "Once submitted, this application cannot be edited.\n\n" +
-                  "Please verify:\n" +
-                  "• All form details are correct\n" +
-                  "• Documents are properly uploaded\n\n" +
-                  "Do you want to proceed?"
-                );
-
-                if (confirmSubmit) {
-                  handleApplicationSubmit();
-                }
-              }}
-              className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? "Submitting..." : "Confirm Acceptance (Demo)"}
-            </button>
+          <div className="mt-10 flex flex-wrap gap-4">
+            <button onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
+            <button onClick={() => setScreen("preview")} className="px-6 py-3 bg-[#102b40] text-white rounded-xl">Preview Application</button>
           </div>
+          <p className="mt-3 text-sm text-gray-500">Draft information remains in this page only and is lost on refresh or closing the page. No information is sent to the institution.</p>
 
         </section>
         )}
+      {screen === "preview" && (
+        <section className="max-w-4xl mx-auto p-6 my-8 bg-white border rounded-2xl">
+          <h2 className="text-3xl font-bold">Preview Application</h2>
+          <p className="mt-3 text-sm text-gray-600">Draft — not submitted. Review your entered details and selected document names. This is a demonstration only.</p>
+          <dl className="mt-6 divide-y">
+            {Object.entries(formData).filter(([key]) => otherIndustry || key !== "otherIndustry").map(([key, value]) => (
+              <div key={key} className="grid sm:grid-cols-2 gap-2 py-3">
+                <dt className="font-medium capitalize">{key.replace(/([A-Z0-9])/g, " $1")}</dt>
+                <dd className="break-words whitespace-pre-wrap">{value instanceof File ? value.name : Array.isArray(value) ? value.join(", ") || "Not provided" : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "") || "Not provided"}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-6 flex flex-wrap gap-4">
+            <button onClick={() => setScreen("apply")} className="px-6 py-3 border rounded-xl">Edit Application</button>
+            <button disabled={!accepted} onClick={() => { if (window.confirm("Complete this demonstration? No application will be submitted.")) handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Confirm Acceptance (Demo)</button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
