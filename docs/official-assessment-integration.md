@@ -1,0 +1,6 @@
+# Official assessment engine — phase 1
+No new dependencies or external AI calls. This commit adds the pure server-side engine and additive database schema only. No production routes or UI are enabled. Do not apply migration until reviewed. The public practice test is unaffected.
+## Integration boundary
+Version 1 question format: id, version, category, difficulty, prompt, four unique options, zero-based correctIndex, explanation, sourceReference and sourceVersion. Imported content must enter as draft; institutional approval is required. Future JARVIS imports must use a separately authorized endpoint, disabled by default, with no applicant data access. Never expose answer keys or full paper snapshots to candidate clients. The candidatePaper function explicitly projects public fields. Generate from latest approved, nonretired versions only. Save complete paper snapshot before start. Server must authenticate and lock attempts, enforce eligibility, expiry, permitted attempts, exemption and final decision checks, and atomically persist results and audit records. No integration endpoint is provided yet.
+## Proposed defaults
+20 questions, 30 minutes, 16 correct to pass, one attempt per authorization, no negative marks. Category distribution 10/4/3/2/1. These are operational proposals, not statutory thresholds. No question bank is activated by this commit.
