@@ -8,7 +8,7 @@ export async function POST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
- if(!session||!session.roles.includes("registrar"))return reply(403);
+ if(!session||!session.roles.some(r=>r==="registrar"||r==="scrutiny_officer"))return reply(403);
  const reader=req.body?.getReader();if(!reader)return reply(400);
  let size=0;const chunks:Uint8Array[]=[];
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return reply(413);}chunks.push(value);}}catch{return reply(400);}
@@ -16,6 +16,7 @@ export async function POST(req:NextRequest){
  if(!data||typeof data.reference!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(data.reference)||!["pending_verification","clarification_required","ready_for_eligibility_review"].includes(data.outcome)||typeof data.notes!=="string"||!data.notes.trim()||data.notes.length>2000)return reply(400);
  const c=await getPool().getConnection();
  try{await c.beginTransaction();const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[data.reference]);if(!rows.length){await c.rollback();return reply(404);}
+ if(!session.roles.includes("registrar")){const [assigned]=await c.execute<RowDataPacket[]>("SELECT account_id FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[rows[0].id,session.userId]);if(!assigned.length){await c.rollback();return reply(404);}}
  const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[rows[0].id]);if(final.length&&final[0].outcome!=="deferred"){await c.rollback();return reply(409);}
  await c.execute("INSERT INTO application_scrutiny(application_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[rows[0].id,session.userId,data.outcome,data.notes.trim()]);
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'preliminary_scrutiny_recorded')",[rows[0].id,session.userId]);await c.commit();return reply(201);

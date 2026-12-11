@@ -7,8 +7,9 @@ type Review =
  {kind:"training";outcome:"pending"|"scheduled"|"completed"|"not_completed";notes:string;trainingReference:string;completedOn:string|null};
 const validText=(v:unknown,n:number)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
 export async function recordReview(session:VerifiedSession,reference:string,review:Review){
- if(process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||!session.active||!session.mfaVerified||session.expiresAt<=Date.now()||!session.roles.includes("registrar"))throw Error("Review recording unavailable");
+ if(process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||!session.active||!session.mfaVerified||session.expiresAt<=Date.now()||!session.roles.some(r=>r==="registrar"||r==="assessment_officer"))throw Error("Review recording unavailable");
  if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))throw Error("Invalid reference");
+ if(review.kind==="eligibility"&&!session.roles.includes("registrar"))throw Error("Registrar eligibility authority required");
  let sql:string,values:unknown[];
  switch(review.kind){
  case "eligibility":
@@ -33,6 +34,7 @@ export async function recordReview(session:VerifiedSession,reference:string,revi
   await c.beginTransaction();
   const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!rows.length)throw Error("Application unavailable");
   const id=rows[0].id;
+  if(!session.roles.includes("registrar")){const [assigned]=await c.execute<RowDataPacket[]>("SELECT account_id FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[id,session.userId]);if(!assigned.length)throw Error("Application unavailable");}
   const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
   if(final.length&&final[0].outcome!=="deferred")throw Error("Final institutional decision recorded");
   if(review.kind!=="training"){
