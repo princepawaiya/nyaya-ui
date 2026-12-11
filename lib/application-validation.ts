@@ -6,7 +6,7 @@ export const declarations = {
  rulesAccepted: "I confirm that I have read, understood and accepted the Samanjasya ODR Empanelment Rules, 2026, and agree to be bound by the provisions thereof.",
  declarationConsent: "I acknowledge that I have read and understood the Privacy Notice and expressly consent to the collection, verification, retention and processing of my personal information and documents for the specified empanelment and institutional administration purposes."
 } as const;
-export function validateApplication(input: FormData) {
+export function validateApplication(input: FormData, existingCategories: readonly string[] = []) {
  const errors: string[] = [];
  const data: Record<string,string|string[]> = {};
  const allowed = new Set<string>([...fields,...documentCategories,...Object.keys(declarations),"industries"]);
@@ -40,7 +40,7 @@ export function validateApplication(input: FormData) {
  let total = 0;
  for (const category of documentCategories) {
    const values = input.getAll(category);
-   if (!values.length) {if(category==="cv")errors.push("CV: required");continue;}
+   if (!values.length) {if(category==="cv"&&!existingCategories.includes("cv"))errors.push("CV: required");continue;}
    const file = values[0];
    if (values.length !== 1 || typeof file === "string" || !file.size || file.size > 10*1024*1024) { errors.push(category+": invalid upload"); continue; }
    total += file.size;

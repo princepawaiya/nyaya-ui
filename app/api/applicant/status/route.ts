@@ -46,8 +46,11 @@ export async function POST(req:Request){
   else if(p.eligibility||p.scrutiny==="ready_for_eligibility_review")status="Eligibility review";
   else if(p.scrutiny)status="Preliminary scrutiny";
  }
+ const [revisions]=await getPool().execute<RowDataPacket[]>("SELECT EXISTS(SELECT 1 FROM application_revisions r WHERE r.application_id=? AND r.recorded_at>=COALESCE((SELECT MAX(recorded_at) FROM application_scrutiny WHERE application_id=?),\x271000-01-01\x27) AND r.recorded_at>=COALESCE((SELECT MAX(recorded_at) FROM application_eligibility_reviews WHERE application_id=?),\x271000-01-01\x27)) AS awaiting",[id,id,id]);
+ const awaiting=Number(revisions[0].awaiting)===1;
+ if(awaiting)status="Corrected application received — awaiting scrutiny";
  const certificateAvailable=process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED==="true"&&cert.length>0;
  if(certificateAvailable)status="Empanelled — certificate available";
- return reply({ok:true,status,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:p?.scrutiny==="clarification_required"&&Number(p.decision_recorded)===0});
+ return reply({ok:true,status,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
  }catch{return reply({ok:false},503);}
 }

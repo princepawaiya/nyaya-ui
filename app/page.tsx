@@ -2,7 +2,7 @@
 
 import ApplicantRecovery from "./applicant-recovery";
 import React, { useState, useEffect } from "react";
-import { fetchPolicyVersions, sendApplication, isSelectedDocument, type PolicyVersions } from "@/lib/application-client";
+import { fetchPolicyVersions, sendApplication, buildApplicationBody, isSelectedDocument, type PolicyVersions } from "@/lib/application-client";
 
 import {documentCategories} from "@/lib/application-validation";
 import { motion } from "framer-motion";
@@ -123,6 +123,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const [draftPrivacyAcknowledged, setDraftPrivacyAcknowledged] = useState(false);
   const [draftService, setDraftService] = useState(false);
   const [statusResult, setStatusResult] = useState("");
+  const [revision,setRevision]=useState<{reference:string;code:string;documents:string[]}|null>(null);
   const [statusDetails,setStatusDetails]=useState<{observations?:{message:string;recorded_at:string}[];documents?:string[];certificateAvailable?:boolean;canUpload?:boolean}|null>(null);
   const [trackingReference,setTrackingReference]=useState("");
   const [trackingAvailable,setTrackingAvailable]=useState(false);
@@ -179,7 +180,7 @@ export default function SamanjasyaEmpanelmentUI() {
     ...(["declarationTruth","declarationDiscretion","declarationConsent","rulesAccepted"].filter(key=>formData[key]!==true).map(key=>({declarationTruth:"Truth declaration",declarationDiscretion:"Institutional discretion declaration",declarationConsent:"Privacy consent",rulesAccepted:"Empanelment Rules acceptance"}[key]??key))),
     ...(["firstName","lastName","email","phone","declarationName","declarationDate"].filter(key=>!String(formData[key]??"").trim()).map(key=>({firstName:"First name",lastName:"Last name",email:"Email",phone:"Phone",declarationName:"Declaration full name",declarationDate:"Declaration date — select a date explicitly"}[key]??key)))
   ];
-  if(!isSelectedDocument(formData.cv))missingSubmissionFields.push("CV — select your document");
+  if(!isSelectedDocument(formData.cv)&&!revision?.documents.includes("cv"))missingSubmissionFields.push("CV — select your document");
   const selectedDocuments=documentCategories.filter(k=>isSelectedDocument(formData[k]));
   const accepted=missingSubmissionFields.length===0;
 
@@ -201,7 +202,8 @@ export default function SamanjasyaEmpanelmentUI() {
     try {
       const values={...formData};
       if(!otherIndustry)delete values.otherIndustry;
-      const result=await sendApplication(values,policies,requestId);
+      const result=revision?await (async()=>{const {body}=await buildApplicationBody(values,policies);const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-request-id":requestId},body});const j=await r.json();if(!r.ok||!j.ok||j.reference!==revision.reference)throw Error();return j;})():await sendApplication(values,policies,requestId);
+      setRevision(null);
       setReceipt(result);setHasDraft(false);setScreen("confirmation");window.scrollTo(0,0);
     }catch{
       setUncertain(true);
@@ -222,7 +224,7 @@ export default function SamanjasyaEmpanelmentUI() {
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
           <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
           {receipt&&<button type="button" className="cursor-pointer underline mt-3" onClick={()=>{setTrackingReference(receipt.reference);setAccessCode(receipt.trackingCode);setStatusResult("");setStatusDetails(null);setScreen("status");}}>View Application Status</button>}{receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
-          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
+          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setRevision(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
       {screen === "landing" && (
@@ -331,7 +333,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <button
 
-                    onClick={() => { setHasDraft(true); setScreen("apply"); }}
+                    onClick={() => { setRevision(null);setHasDraft(true); setScreen("apply"); }}
 
                     className="px-6 py-3 bg-white text-[#102b40] font-semibold rounded-xl shadow-md hover:scale-105 transition"
 
@@ -514,7 +516,7 @@ export default function SamanjasyaEmpanelmentUI() {
           {/* HEADER */}
           <div className="mb-6">
             <button
-              onClick={() => setScreen("landing")}
+              onClick={() => {if(revision){setRevision(null);setFormData({industries:[]});setScreen("status");}else setScreen("landing");}}
               className="flex items-center gap-2 text-sm text-gray-600 hover:text-[#102b40]"
             >
               <ArrowLeft size={16} />
@@ -816,10 +818,11 @@ export default function SamanjasyaEmpanelmentUI() {
                   key={doc.key}
                   className="border border-dashed p-6 text-center rounded-xl bg-[#fffafa]"
                 >
-                  <p className="font-medium">{doc.label}</p>
+                  <p className="font-medium">{doc.label}</p>{revision?.documents.includes(doc.key)&&<p className="text-green-700 text-sm">Previously received — retained</p>}
 
                   <input
                     type="file"
+                    disabled={revision?.documents.includes(doc.key)}
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                     className="mt-3 block w-full text-sm"
                     onChange={(e) => {
@@ -916,7 +919,7 @@ export default function SamanjasyaEmpanelmentUI() {
             </div>
           </div>
 
-          {draftService && <div className="mt-6 bg-white border rounded-xl p-5">
+          {draftService && !revision && <div className="mt-6 bg-white border rounded-xl p-5">
             <label className="flex gap-3 mb-4 text-sm"><input type="checkbox" checked={draftPrivacyAcknowledged} disabled={!policies} onChange={e=>setDraftPrivacyAcknowledged(e.target.checked)}/><span>I acknowledge the <a href={policies?.privacy.url ?? "/privacy-notice"} target="_blank" rel="noopener noreferrer" className="underline">Privacy Notice</a> and request encrypted storage of my draft details for later completion. Documents are not saved with drafts.</span></label>
             <button disabled={draftBusy||!policies||!draftPrivacyAcknowledged} onClick={persistDraft} className="px-5 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
             {draftToken && <div className="mt-4"><p className="font-semibold">Private draft access code</p><input readOnly value={draftToken} className="w-full border rounded p-2 mt-2" aria-label="Private draft access code"/><p className="text-sm mt-2">Keep this code private. Anyone holding it can access this draft. It cannot be recovered if lost. Unsaved submissions are not created by this action. Saved draft access expires after 30 days without an update.</p><button disabled={draftBusy} onClick={removeDraft} className="mt-3 underline text-sm">Delete saved draft permanently</button></div>}
@@ -924,7 +927,7 @@ export default function SamanjasyaEmpanelmentUI() {
           {draftMessage && <p role="status" className="mt-3 text-sm">{draftMessage}</p>}
           {/* BUTTONS */}
           <p className="mt-4 font-medium">Documents attached: {selectedDocuments.length} of 6. CV required.</p><div className="mt-10 flex flex-wrap gap-4">
-            <button onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
+            <button disabled={!!revision} onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
             <button type="button" onClick={() => {setScreen("preview");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border border-[#102b40] rounded-xl">Preview Application</button>
             <button type="button" disabled={submitBusy||uncertain} onClick={()=>{if(!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?"))void handleApplicationSubmit();}} className="cursor-pointer px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":"Submit Application"}</button>
           </div>
@@ -955,13 +958,13 @@ export default function SamanjasyaEmpanelmentUI() {
       )}
       {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}
       {(screen==="resume"||screen==="status") && <section className="max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
-        <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"Track Submitted Application"}</h2>
+        <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"View Application Status"}</h2>
         <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>{screen==="status"&&<p className="mt-3 text-sm">Forgot your access code? <a className="underline" href={"mailto:empanelment@samanjasya.com?subject="+encodeURIComponent("Request for application access code")+"&body="+encodeURIComponent("Dear Samanjasya ODR,\nPlease assist with recovery of my application access code.\nApplication reference: "+trackingReference+"\nRegistered name:\nRegistered email:\nRegistered mobile:\n")}>Request Access Code</a>. Identity verification is required before institutional recovery.</p>}
-        <input type="password" autoComplete="off" value={accessCode} onChange={e=>{setAccessCode(e.target.value);setStatusResult("");setStatusDetails(null);}} aria-label="Private access code" className="w-full mt-4 p-3 border rounded-xl"/>
+        <input type="password" autoComplete="off" value={accessCode} onChange={e=>{setAccessCode(e.target.value);setStatusResult("");setStatusDetails(null);}} placeholder="Application access code" aria-label="Private access code" className="w-full mt-4 p-3 border rounded-xl"/>
         {screen==="status"&&<input value={trackingReference} onChange={e=>{setTrackingReference(e.target.value);setStatusResult("");setStatusDetails(null);}} placeholder="Application reference" className="w-full mt-3 p-3 border rounded" aria-label="Application reference"/>}
         <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()||(screen==="status"&&!trackingReference.trim())} onClick={screen==="status"?trackApplication:resumeDraft} className="bg-[#102b40] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
         {screen==="status"&&<ApplicantRecovery key={trackingReference+":"+(statusResult?"authenticated":"anonymous")} reference={trackingReference} accessCode={accessCode} authenticated={!!statusResult&&!!statusDetails} onRecovered={code=>{setAccessCode(code);setStatusResult("");setStatusDetails(null);setDraftMessage("Replacement code entered. Select Continue to view status.");}}/>}{draftMessage&&<p role="status" className="mt-4">{draftMessage}</p>}
-        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4"><h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#102b40] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
+        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4"><h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.canUpload&&<button type="button" className="bg-[#102b40] text-white rounded p-3" disabled={draftBusy} onClick={async()=>{setDraftBusy(true);try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":trackingReference.trim(),"x-application-code":accessCode.trim(),"x-revision-action":"load"}});const j=await r.json();if(!r.ok||!j.ok)throw Error();setRevision({reference:trackingReference.trim().toUpperCase(),code:accessCode.trim(),documents:j.documents});setFormData({...j.data,declarationTruth:false,declarationDiscretion:false,rulesAccepted:false,declarationConsent:false,declarationDate:""});setOtherIndustry(Boolean(j.data.otherIndustry));setHasDraft(false);setDraftToken("");setSubmitMessage("");setUncertain(false);setScreen("apply");window.scrollTo(0,0);}catch{setDraftMessage("Correction unavailable. Contact empanelment@samanjasya.com.");}finally{setDraftBusy(false);}}}>Edit & Resubmit Application</button>}{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#102b40] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
       </section>}
     </div>
   );
