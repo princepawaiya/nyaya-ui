@@ -16,7 +16,7 @@ export async function POST(req:NextRequest){
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));const action=b?.action;
  if(!["create","reset","disable","roles","assign","unassign"].includes(action))return reply({ok:false},400);
  const email=typeof b.email==="string"?b.email.trim().toLowerCase():"",name=typeof b.name==="string"?b.name.trim():"";
- const selected=Array.isArray(b.roles)?[...new Set(b.roles)]:[];
+ const selected: string[]=Array.isArray(b.roles)&&b.roles.every((r:unknown)=>typeof r==="string")?[...new Set<string>(b.roles)]:[];
  if((action==="create"||action==="roles")&&(!selected.length||selected.some(r=>typeof r!=="string"||!roles.includes(r))))return reply({ok:false},400);
  if(action==="create"&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!name||name.length>255))return reply({ok:false},400);
  const invitation=action==="create"||action==="reset"?randomBytes(32).toString("base64url"):null;
@@ -31,7 +31,7 @@ export async function POST(req:NextRequest){
  }else{
  const [target]=await c.execute<RowDataPacket[]>("SELECT a.id,EXISTS(SELECT 1 FROM admin_roles r WHERE r.account_id=a.id AND r.role='super_admin') AS protected FROM admin_accounts a WHERE a.id=? FOR UPDATE",[id]);if(!target.length||Number(target[0].protected)===1||id===s.userId)throw Error();
  if(action==="reset"||action==="disable"){
- await c.execute("UPDATE admin_accounts SET active=0,password_hash=? WHERE id=?",[hash??"disabled",id]);await c.execute("DELETE FROM admin_mfa_credentials WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
+ await c.execute("UPDATE admin_accounts SET active=0,password_hash=? WHERE id=?",[hash??"disabled",id]);await c.execute("DELETE FROM admin_mfa_credentials WHERE account_id=?",[id]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
  }else if(action==="roles"){
  await c.execute("DELETE FROM admin_roles WHERE account_id=?",[id]);for(const role of selected)await c.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[id,role]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
  }else{
