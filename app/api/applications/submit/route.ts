@@ -3,7 +3,7 @@ import {documentCategories} from "../../../../lib/application-validation";
 import { submitApplication } from "../../../../lib/submission-service";
 import {createHash} from "node:crypto";
 import type {RowDataPacket} from "mysql2";
-import {scannerReady,scanDocument} from "../../../../lib/clamav";
+import {scannerReady,scanDocument,scanDocuments} from "../../../../lib/clamav";
 import { getPool,getDatabase } from "../../../../lib/mysql-pool";
 import { approvedPolicies } from "../../../../lib/approved-policies";
 import { reserve, markOutcome } from "../../../../lib/submission-requests";
@@ -30,7 +30,7 @@ export async function POST(request:Request){
   if(rulesSha256.length!==1||privacySha256.length!==1||typeof rulesSha256[0]!=="string"||typeof privacySha256[0]!=="string"||! /^[a-f0-9]{64}$/.test(rulesSha256[0])||! /^[a-f0-9]{64}$/.test(privacySha256[0])) return NextResponse.json({success:false,message:"Policy acceptance required."},{status:400,headers});
   input.delete("rulesSha256");
   input.delete("privacySha256");
-  const result=await submitApplication({database:getDatabase(),approvedPolicies,reserve,markOutcome,scan:scanDocument},input,request.headers.get("x-request-id")??"",{rulesSha256:rulesSha256[0],privacySha256:privacySha256[0]});
+  const result=await submitApplication({database:getDatabase(),approvedPolicies,reserve,markOutcome,scan:scanDocument,scanBatch:scanDocuments},input,request.headers.get("x-request-id")??"",{rulesSha256:rulesSha256[0],privacySha256:privacySha256[0]});
   return NextResponse.json(result,{status:result.ok?201:400,headers});
  } catch {
   return NextResponse.json({success:false,message:"Application could not be processed."},{status:503,headers});

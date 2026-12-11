@@ -7,6 +7,7 @@ type Policy = {version:string;bytes:Buffer};
 interface Dependencies {
  database:Database;
  approvedPolicies:()=>Promise<{rules:Policy;privacy:Policy}>;
+ scanBatch?:(files:Buffer[])=>Promise<"clean"|"infected"|"unavailable">;
  scan:(bytes:Buffer)=>Promise<"clean"|"infected"|"unavailable">;
  // Durable reservation must prevent concurrent duplicate requests and retain uncertain outcomes.
  reserve:(requestId:string)=>Promise<boolean>;
@@ -20,7 +21,7 @@ export async function submitApplication(deps:Dependencies,input:FormData,request
  const policies=await deps.approvedPolicies();
  const acceptance=buildAcceptanceRecord(application,policies.rules,policies.privacy,presented);
  const files=await Promise.all(application.documents.map(async d=>({category:d.category,bytes:Buffer.from(await d.file.arrayBuffer())})));
- for(const file of files) if(await deps.scan(file.bytes)!=="clean") throw new Error("Document security screening failed");
+ if(deps.scanBatch){if(await deps.scanBatch(files.map(f=>f.bytes))!=="clean")throw new Error("Document security screening failed");}else for(const file of files) if(await deps.scan(file.bytes)!=="clean") throw new Error("Document security screening failed");
  if(!await deps.reserve(requestId)) throw new Error("Request already reserved");
  await deps.markOutcome(requestId,acceptance.applicationId,"pending");
  try {

@@ -17,10 +17,10 @@ export async function loadRevisionState(c:PoolConnection,reference:string,code:s
  const [last]=await c.execute<RowDataPacket[]>("SELECT EXISTS(SELECT 1 FROM application_revisions r WHERE r.application_id=? AND r.recorded_at>=COALESCE((SELECT MAX(recorded_at) FROM application_scrutiny WHERE application_id=?),'1000-01-01') AND r.recorded_at>=COALESCE((SELECT MAX(recorded_at) FROM application_eligibility_reviews WHERE application_id=?),'1000-01-01')) AS already",[a.id,a.id,a.id]);
  return {id:String(a.id),data:typeof a.applicant_data==="string"?JSON.parse(a.applicant_data):a.applicant_data,docs,acceptance:accept[0],allowed:allowed&&!Number(last[0].already)};
 }
-export async function reviseApplication(reference:string,code:string,input:FormData,policies:Policies,presented:{rulesSha256:string;privacySha256:string},requestId:string,scan:(b:Buffer)=>Promise<string>){
+export async function reviseApplication(reference:string,code:string,input:FormData,policies:Policies,presented:{rulesSha256:string;privacySha256:string},requestId:string,scan:(b:Buffer[])=>Promise<string>){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId))throw Error("Invalid revision request");
  const c=await getPool().getConnection();
- try{await c.beginTransaction();const state=await loadRevisionState(c,reference,code);if(!state||!state.allowed||!state.acceptance)throw Error("Revision unavailable");
+ try{await c.beginTransaction();let state=await loadRevisionState(c,reference,code);if(!state||!state.allowed||!state.acceptance)throw Error("Revision unavailable");
  const categories=state.docs.filter(d=>d.review_status==="scanned_clean").map(d=>String(d.category));
  const application=validateApplication(input,categories);if(!application.ok){await c.rollback();return {ok:false as const,errors:application.errors};}
  const acceptance=buildAcceptanceRecord(application,policies.rules,policies.privacy,presented);
@@ -28,8 +28,11 @@ export async function reviseApplication(reference:string,code:string,input:FormD
  if(application.data.email!==state.data.email||application.data.phone!==state.data.phone)throw Error("Registered contact details cannot be changed here");
  // Retain existing documents; replacement of an already recorded category is deferred to institutional handling.
  if(application.documents.some(d=>state.docs.some(old=>old.category===d.category)))throw Error("Existing documents cannot be replaced here; contact the Registrar");
+ const snapshot=JSON.stringify({data:state.data,docs:state.docs,acceptance:state.acceptance});
+ await c.commit();
  const buffers=await Promise.all(application.documents.map(async d=>({category:d.category,bytes:Buffer.from(await d.file.arrayBuffer())})));
- for(const d of buffers)if(await scan(d.bytes)!=="clean")throw Error("Document screening failed");
+ const verdict=await scan(buffers.map(d=>d.bytes));if(verdict!=="clean")return {ok:false as const,errors:[verdict==="infected"?"One or more documents failed security screening.":"Document scanner temporarily unavailable. Please retry after checking your files."]};
+ await c.beginTransaction();state=await loadRevisionState(c,reference,code);if(!state?.allowed||JSON.stringify({data:state.data,docs:state.docs,acceptance:state.acceptance})!==snapshot)throw Error("Application changed during screening");
  const stored=[];for(const d of buffers)stored.push({...await storeDocument(state.id,d.category,d.bytes),category:d.category});
  await c.execute("INSERT INTO application_revisions(id,application_id,previous_data,previous_acceptance,previous_documents,revised_data,revised_acceptance,revised_documents) VALUES(?,?,?,?,?,?,?,?)",[requestId,state.id,JSON.stringify(state.data),JSON.stringify(state.acceptance),JSON.stringify(state.docs),JSON.stringify(application.data),JSON.stringify(acceptance),JSON.stringify(stored)]);
  for(const d of stored)await c.execute("INSERT INTO application_documents(id,application_id,category,storage_key,media_type,byte_count,sha256,review_status) VALUES(?,?,?,?,?,?,?,'scanned_clean')",[d.id,state.id,d.category,d.storageKey,d.mediaType,d.byteCount,d.sha256]);

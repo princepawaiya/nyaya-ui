@@ -114,6 +114,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const [submitMessage, setSubmitMessage] = useState("");
   const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string;trackingCode:string;documentCount:number}|null>(null);
   const [uncertain, setUncertain] = useState(false);
+  const [revisionRequest,setRevisionRequest]=useState("");
   useEffect(() => { let active=true; fetch("/api/applications/submit",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(r=>{if(active)setSubmissionOpen(r?.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   const [hasDraft, setHasDraft] = useState(false);
   const [draftToken, setDraftToken] = useState("");
@@ -198,11 +199,13 @@ export default function SamanjasyaEmpanelmentUI() {
     if (!policies) {setSubmitMessage("Approved policies are unavailable.");return;}
     const requestId=crypto.randomUUID();
     setScreen("preview");window.scrollTo(0,0);
-    setSubmitBusy(true);setSubmitMessage("");
+    setSubmitBusy(true);setSubmitMessage("Uploading documents and performing security screening. Please keep this page open.");
+    if(revision)setRevisionRequest(requestId);
     try {
       const values={...formData};
       if(!otherIndustry)delete values.otherIndustry;
-      const result=revision?await (async()=>{const {body}=await buildApplicationBody(values,policies);const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-request-id":requestId},body});const j=await r.json();if(!r.ok||!j.ok||j.reference!==revision.reference)throw Error();return j;})():await sendApplication(values,policies,requestId);
+      const result=revision?await (async()=>{const {body}=await buildApplicationBody(values,policies);const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-request-id":requestId},body});const j=await r.json();if(r.status===400&&Array.isArray(j.errors))return {validationErrors:j.errors};if(!r.ok||!j.ok||j.reference!==revision.reference)throw Error();return j;})():await sendApplication(values,policies,requestId);
+      if(result.validationErrors){setSubmitMessage(result.validationErrors.join("; "));return;}
       setRevision(null);
       setReceipt(result);setHasDraft(false);setScreen("confirmation");window.scrollTo(0,0);
     }catch{
@@ -956,7 +959,7 @@ export default function SamanjasyaEmpanelmentUI() {
           </div>
         </section>
       )}
-      {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}
+      {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}{screen==="preview"&&uncertain&&revision&&revisionRequest&&<div className="max-w-4xl mx-auto p-4"><button type="button" className="bg-[#102b40] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-revision-action":"check","x-request-id":revisionRequest}});const j=await r.json();if(!r.ok||!j.ok)throw Error();if(j.committed){setReceipt({reference:revision.reference,acceptedAt:"",trackingCode:revision.code,documentCount:j.documentCount});setRevision(null);setUncertain(false);setScreen("confirmation");}else setSubmitMessage("No committed revision found yet. Contact the institution before retrying; an earlier request may still be processing.");}catch{setSubmitMessage("Unable to verify submission. Contact the institution.");}}}>Check submission outcome</button></div>}
       {(screen==="resume"||screen==="status") && <section className="max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
         <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"View Application Status"}</h2>
         <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>{screen==="status"&&<p className="mt-3 text-sm">Forgot your access code? <a className="underline" href={"mailto:empanelment@samanjasya.com?subject="+encodeURIComponent("Request for application access code")+"&body="+encodeURIComponent("Dear Samanjasya ODR,\nPlease assist with recovery of my application access code.\nApplication reference: "+trackingReference+"\nRegistered name:\nRegistered email:\nRegistered mobile:\n")}>Request Access Code</a>. Identity verification is required before institutional recovery.</p>}
