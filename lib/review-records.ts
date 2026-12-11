@@ -33,6 +33,12 @@ export async function recordReview(session:VerifiedSession,reference:string,revi
   await c.beginTransaction();
   const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!rows.length)throw Error("Application unavailable");
   const id=rows[0].id;
+  const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
+  if(final.length&&final[0].outcome!=="deferred")throw Error("Final institutional decision recorded");
+  if(review.kind!=="training"){
+   const [acceptance]=await c.execute<RowDataPacket[]>("SELECT rules_version FROM application_acceptances WHERE application_id=?",[id]);
+   if(!acceptance.length||acceptance[0].rules_version!==review.rulesVersion)throw Error("Rules version mismatch");
+  }
   const [elig]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
   const [assess]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_assessment_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
   const [training]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_training_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
