@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdir, realpath, writeFile, readFile, stat } from "node:fs/promises";
+import { mkdir, realpath, writeFile, readFile, stat, lstat, readdir, unlink, rmdir } from "node:fs/promises";
 import path from "node:path";
 
 const categories = new Set(["photograph","cv","certificates","writingSample","reference1","reference2"]);
@@ -54,4 +54,16 @@ export async function readDocument(applicationId: string, id: string) {
   decipher.setAAD(Buffer.from(storageKey));
   decipher.setAuthTag(data.subarray(12,28));
   return Buffer.concat([decipher.update(data.subarray(28)),decipher.final()]);
+}
+
+/** Only for durable, already committed rejection-purge jobs. Never follow symlinks. */
+export async function purgeApplicationDocuments(applicationId:string){
+ if(!uuid.test(applicationId))throw Error("Invalid application identity");
+ const dir=path.join(await root(),applicationId);
+ try{const info=await lstat(dir);if(!info.isDirectory()||info.isSymbolicLink()||await realpath(dir)!==dir)throw Error("Invalid purge directory");}
+ catch(e){if((e as NodeJS.ErrnoException).code==="ENOENT")return;throw e;}
+ const entries=await readdir(dir,{withFileTypes:true});
+ for(const entry of entries){if(!entry.isFile()||!uuid.test(entry.name.replace(/\.enc$/,""))||!entry.name.endsWith(".enc"))throw Error("Unexpected private storage entry");}
+ for(const entry of entries){try{await unlink(path.join(dir,entry.name));}catch(e){if((e as NodeJS.ErrnoException).code!=="ENOENT")throw e;}}
+ try{await rmdir(dir);}catch(e){if((e as NodeJS.ErrnoException).code!=="ENOENT")throw e;}
 }
