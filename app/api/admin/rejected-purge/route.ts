@@ -14,6 +14,6 @@ export async function POST(req:NextRequest){
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(b.action==="retry_cleanup")return reply({ok:true,...await finishRejectedPurge(session)});
  if(b.action!=="delete")return reply({ok:false},400);
- return reply({ok:true,...await purgeRejected(session,b.references,b.confirmation,b.retentionConfirmed)});
+ return reply({ok:true,...await purgeRejected(session,b.references,b.confirmation,b.retentionConfirmed,b.reason)});
  }catch{return reply({ok:false,message:"Deletion not confirmed. Check retention, legal holds, current register and pending cleanup before retrying."},422);}
 }
