@@ -19,9 +19,11 @@ export async function POST(req:Request){
  const c=await getPool().getConnection().catch(()=>null);if(!c)return reply({message:"Assessment unavailable"},503);
  try{
  // Separate durable rate-limit transaction, including failed credential attempts.
+ // Take an exclusive counter lock immediately; INSERT IGNORE can create a
+ // shared-to-exclusive lock upgrade deadlock under concurrent autosaves.
  await c.beginTransaction();
  const scope=createHash("sha256").update("official-assessment:global").digest("hex"),window=Math.floor(Date.now()/60000);
- await c.execute("INSERT IGNORE INTO admin_login_limits(scope_hash,window_id,attempts) VALUES(?,?,0)",[scope,window]);
+ await c.execute("INSERT INTO admin_login_limits(scope_hash,window_id,attempts) VALUES(?,?,0) ON DUPLICATE KEY UPDATE scope_hash=VALUES(scope_hash)",[scope,window]);
  const [limits]=await c.execute<RowDataPacket[]>("SELECT window_id,attempts FROM admin_login_limits WHERE scope_hash=? FOR UPDATE",[scope]);
  if(!limits.length)throw Error("Counter unavailable");
  const n=Number(limits[0].window_id)===window?Number(limits[0].attempts):0;

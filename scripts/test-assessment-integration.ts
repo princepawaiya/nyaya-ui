@@ -53,7 +53,7 @@ async function main(){
   assert.equal((await call("save",{answers:{unknown:2}})).status,400);
   assert.equal((await call("save",{answers:{[q.id]:4}})).status,400);
   const writes=await Promise.all([call("save",{answers:{[q.id]:q.correctIndex}}),call("save",{answers:{[q2.id]:q2.correctIndex}})]);
-  assert.ok(writes.every(r=>r.status===200));
+  assert.ok(writes.every(r=>r.status===200),JSON.stringify(writes));
   // A fresh status request represents a new page with no client answer state.
   const restored=await call("status");assert.deepEqual(restored.body.answers,{[q.id]:q.correctIndex,[q2.id]:q2.correctIndex});
   assert.equal(JSON.stringify(restored.body).includes("correctIndex"),false);
@@ -71,10 +71,10 @@ async function main(){
   assert.equal(result[0].state,"expired");assert.equal(result[0].score,2);assert.ok(result[0].assessment_record_id);
   const [records]=await pool.query<RowDataPacket[]>("SELECT COUNT(*) n FROM application_assessment_records WHERE application_id=?",[f.id]);assert.equal(Number(records[0].n),1);
   await assert.rejects(recordReview(session,f.reference,review),/locked/);
-  const g=await fixture();await call("start",{},g.reference);
+  const g=await fixture();assert.equal((await call("start",{},g.reference)).body.state,"started");
   const full=Object.fromEntries(paper.questions.map(q=>[q.id,q.correctIndex]));
   const submit=await Promise.all([call("submit",{answers:full},g.reference),call("submit",{answers:full},g.reference)]);
-  assert.ok(submit.every(r=>r.body.state==="submitted"));
+  assert.ok(submit.every(r=>r.body.state==="submitted"),JSON.stringify(submit));
   const [grows]=await pool.query<RowDataPacket[]>("SELECT COUNT(*) n,MAX(score) score FROM application_assessment_records WHERE application_id=?",[g.id]);assert.equal(Number(grows[0].n),1);assert.equal(Number(grows[0].score),20);
   const h=await fixture();await call("start",{},h.reference);await call("save",{answers:{[q.id]:q.correctIndex}},h.reference);
   await pool.execute("UPDATE official_assessment_attempts SET expires_at=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE id=?",[h.attempt]);
