@@ -4,15 +4,18 @@ type Paper={durationMinutes:number;questions:{id:string;prompt:string;options:st
 export default function OfficialExam(){
  const [reference,setReference]=useState(""),[code,setCode]=useState(""),[state,setState]=useState(""),[paper,setPaper]=useState<Paper|null>(null),[answers,setAnswers]=useState<Record<string,number>>({}),[index,setIndex]=useState(0),[deadline,setDeadline]=useState(0),[now,setNow]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const inFlight=useRef(false);
+ const attemptId=useRef<string|undefined>(undefined);
+ const [attemptNumber,setAttemptNumber]=useState(1);
  const pending=useRef<Record<string,number>>({});
  async function request(action:"status"|"start"|"save"|"submit",patch?:Record<string,number>){
  if(inFlight.current)return;
  inFlight.current=true;setBusy(true);setMessage("");
  const sent={...(patch??pending.current)};
  try{
- const r=await fetch("/api/applicant/official-assessment",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({reference:reference.trim(),code:code.trim(),action,confirmed:action!=="status",...(["save","submit"].includes(action)?{answers:sent}:{})})});
+ const r=await fetch("/api/applicant/official-assessment",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({reference:reference.trim(),code:code.trim(),action,attemptId:attemptId.current,confirmed:action!=="status",...(["save","submit"].includes(action)?{answers:sent}:{})})});
  const b=await r.json();if(!r.ok)throw Error(b.message??"Assessment unavailable");
  if(action==="save"||action==="submit"){for(const [id,value] of Object.entries(sent))if(pending.current[id]===value)delete pending.current[id];}
+ if(b.attemptId){if(attemptId.current&&attemptId.current!==b.attemptId){pending.current={};setAnswers({});setPaper(null);setIndex(0);}attemptId.current=b.attemptId;setAttemptNumber(b.attemptNumber??1);}
  setState(b.state);
  if(b.state==="started"){if(b.paper)setPaper(b.paper);if(b.answers)setAnswers({...b.answers,...pending.current});const t=Date.now();setNow(t);setDeadline(t+Number(b.remainingMs));setMessage(Object.keys(pending.current).length?"Answers not yet saved. Keep this page open.":"All answers saved.");}
  else if(["submitted","expired","revoked"].includes(b.state)){setPaper(null);setAnswers({});pending.current={};setCode("");setDeadline(0);}
@@ -41,7 +44,7 @@ export default function OfficialExam(){
  <button disabled={busy||state==="authorized"} className={primary}>Check examination access</button>
  </form>}
  {state==="not_authorized"&&<p>No official examination has been authorized. Contact the institution.</p>}
- {state==="authorized"&&<section className="bg-white rounded-xl border p-5 space-y-3"><h2 className="font-bold">Ready to begin</h2><p>20 questions · 30 minutes · qualifying marks 16/20 · one attempt. No negative marking.</p><p>The server timer starts immediately when you begin. Keep this page open and submit before time expires. Answers are saved to the server after each selection. Wait for “All answers saved” before refreshing or closing. Re-enter your reference and access code to restore saved answers; the timer continues. At timeout, saved answers are scored automatically.</p><button disabled={busy} className={primary} onClick={()=>{if(window.confirm("Start the official examination now? The timer cannot be paused."))void request("start");}}>Start official examination</button></section>}
+ {state==="authorized"&&<section className="bg-white rounded-xl border p-5 space-y-3"><h2 className="font-bold">Ready to begin</h2><p>20 questions · 30 minutes · qualifying marks 16/20 · Authorized attempt {attemptNumber}. No negative marking.</p><p>The server timer starts immediately when you begin. Keep this page open and submit before time expires. Answers are saved to the server after each selection. Wait for “All answers saved” before refreshing or closing. Re-enter your reference and access code to restore saved answers; the timer continues. At timeout, saved answers are scored automatically.</p><button disabled={busy} className={primary} onClick={()=>{if(window.confirm("Start the official examination now? The timer cannot be paused."))void request("start");}}>Start official examination</button></section>}
  {state==="started"&&paper&&q&&<section className="bg-white rounded-xl border p-5 space-y-5">
  <div className="flex flex-wrap justify-between items-center gap-3"><strong>Question {index+1} of {paper.questions.length}</strong><strong role="timer" className={seconds<120?"text-red-700 tabular-nums":"tabular-nums"}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")} remaining</strong><span>{answered}/{paper.questions.length} answered</span></div>
  <div className="flex flex-wrap gap-2">{paper.questions.map((item,i)=><button key={item.id} type="button" aria-label={"Question "+(i+1)+(answers[item.id]!==undefined?", answered":"")} aria-current={i===index?"step":undefined} disabled={busy} className={"border rounded px-3 py-2 "+(i===index?"bg-[#102b40] text-white":answers[item.id]!==undefined?"bg-green-100":"")} onClick={()=>setIndex(i)}>{i+1}</button>)}</div>

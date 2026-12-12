@@ -36,7 +36,8 @@ export async function POST(req:Request){
  const stored=String(tracking[0]?.access_hash??"0".repeat(64)),actual=createHash("sha256").update(b.code.trim()).digest("hex");
  if(!id||!tracking.length||!/^[a-f0-9]{64}$/.test(stored)||!timingSafeEqual(Buffer.from(stored),Buffer.from(actual))){await c.rollback();return reply({message:"Assessment unavailable"},404);}
  const [attempts]=await c.execute<Attempt[]>("SELECT *,TIMESTAMPDIFF(MICROSECOND,UTC_TIMESTAMP(3),expires_at) AS remaining_us FROM official_assessment_attempts WHERE application_id=? ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE",[id]);
- const a=attempts[0];if(!a){await c.commit();return reply({state:"not_authorized"});}
+ const a=attempts[0];if(a&&b.action!=="status"&&(Number(a.attempt_number)>1||b.attemptId!==undefined)&&b.attemptId!==a.id){await c.rollback();return reply({message:"Examination attempt changed. Refresh and authenticate again."},409);}
+ if(!a){await c.commit();return reply({state:"not_authorized"});}
  if(["submitted","expired","revoked"].includes(a.state)){await c.commit();return reply({state:a.state});}
  const [elig]=await c.execute<RowDataPacket[]>("SELECT outcome,rules_version FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
  const [acceptance]=await c.execute<RowDataPacket[]>("SELECT rules_version FROM application_acceptances WHERE application_id=?",[id]);
@@ -48,23 +49,23 @@ export async function POST(req:Request){
  const saved=answersOf(a);
  const remaining=Math.max(0,Math.ceil(Number(a.remaining_us)/1000));
  if(a.state==="authorized"){
- if(b.action==="status"){await c.commit();return reply({state:"authorized",durationMinutes:paper.settings.durationMinutes});}
+ if(b.action==="status"){await c.commit();return reply({state:"authorized",attemptId:a.id,attemptNumber:Number(a.attempt_number),durationMinutes:paper.settings.durationMinutes});}
  if(b.action!=="start"||b.confirmed!==true){await c.rollback();return reply({message:"Explicit start confirmation required"},400);}
  await c.execute("UPDATE official_assessment_attempts SET state='started',started_at=UTC_TIMESTAMP(3),expires_at=TIMESTAMPADD(MINUTE,?,UTC_TIMESTAMP(3)) WHERE id=?",[paper.settings.durationMinutes,a.id]);
- await c.commit();return reply({state:"started",remainingMs:paper.settings.durationMinutes*60000,paper:candidatePaper(paper),answers:saved});
+ await c.commit();return reply({state:"started",attemptId:a.id,attemptNumber:Number(a.attempt_number),remainingMs:paper.settings.durationMinutes*60000,paper:candidatePaper(paper),answers:saved});
  }
  if(a.state!=="started"){await c.rollback();return reply({message:"Assessment unavailable"},409);}
  if(remaining<=0){
  await finalizeAttempt(c,a,saved,true);await c.commit();return reply({state:"expired"});
  }
- if(!["save","submit"].includes(b.action)){await c.commit();return reply({state:"started",remainingMs:remaining,paper:candidatePaper(paper),answers:saved});}
+ if(!["save","submit"].includes(b.action)){await c.commit();return reply({state:"started",attemptId:a.id,attemptNumber:Number(a.attempt_number),remainingMs:remaining,paper:candidatePaper(paper),answers:saved});}
  if(b.action==="submit"&&b.confirmed!==true){await c.rollback();return reply({message:"Explicit submission confirmation required"},400);}
  try{scorePaper(paper,b.answers);}catch{await c.rollback();return reply({message:"Invalid answers"},400);}
  // Saves are patches: another tab cannot erase answers it has never loaded.
  const answers={...saved,...b.answers};
  if(b.action==="save"){
  const [updated]=await c.execute<ResultSetHeader>("UPDATE official_assessment_attempts SET answers_json=? WHERE id=? AND state='started' AND expires_at>UTC_TIMESTAMP(3)",[JSON.stringify(answers),a.id]);
- if(updated.affectedRows===1){await c.commit();return reply({state:"started",remainingMs:remaining,answers});}
+ if(updated.affectedRows===1){await c.commit();return reply({state:"started",attemptId:a.id,attemptNumber:Number(a.attempt_number),remainingMs:remaining,answers});}
  }else if(await finalizeAttempt(c,a,answers,false)){
  await c.commit();return reply({state:"submitted"});
  }

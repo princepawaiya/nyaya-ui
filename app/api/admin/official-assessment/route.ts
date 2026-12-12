@@ -16,6 +16,6 @@ export async function POST(req:NextRequest){
  while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>2048){await reader.cancel();return reply({message:"Request too large"},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(typeof b?.reference!=="string"||b.confirmed!==true)return reply({message:"Explicit authorization required"},400);
- return reply(await authorizeOfficialAssessment(session,b.reference),201);
- }catch(e){const m=e instanceof Error?e.message:"";return reply({message:["Official assessment unavailable","Invalid reference","Application unavailable","Eligibility prerequisite not met","Rules version mismatch","Assessment already determined","Assessment stage locked","Official attempt already authorized","Bank capacity exceeded","Duplicate approved question"].includes(m)||m.startsWith("Insufficient approved questions: ")?m:"Unable to authorize official assessment"},422);}
+ return reply(await authorizeOfficialAssessment(session,b.reference,b.reattemptReason,b.previousAttemptId),201);
+ }catch(e){const m=e instanceof Error?e.message:"";return reply({message:["Official assessment unavailable","Invalid reference","Application unavailable","Eligibility prerequisite not met","Rules version mismatch","Assessment already determined","Reattempt not permitted","Reattempt reason required","Assessment stage locked","Official attempt already authorized","Bank capacity exceeded","Duplicate approved question"].includes(m)||m.startsWith("Insufficient approved questions: ")?m:"Unable to authorize official assessment"},422);}
 }
