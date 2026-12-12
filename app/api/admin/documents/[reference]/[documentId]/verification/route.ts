@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
 import {getPool} from "@/lib/mysql-pool";
+import {verificationNotes} from "@/lib/document-verification-policy";
 import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
@@ -15,7 +16,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{reference:s
  const reader=req.body?.getReader();if(!reader)return reply(400);
  const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return reply(413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
- if(!["pending","verified","clarification_required","not_verified"].includes(b?.outcome)||typeof b.notes!=="string"||!b.notes.trim()||b.notes.length>2000)return reply(400);
+ let notes:string;try{notes=verificationNotes(b?.outcome,b?.observation??"",b?.notes??"");}catch{return reply(400);}
  const c=await getPool().getConnection();
  try{
  await c.beginTransaction();
@@ -25,7 +26,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{reference:s
  const [d]=await c.execute<RowDataPacket[]>("SELECT id FROM application_documents WHERE id=? AND application_id=? AND review_status='scanned_clean' FOR UPDATE",[documentId,app.id]);if(!d.length){await c.rollback();return reply(404);}
  const [attempts]=await c.execute<RowDataPacket[]>("SELECT id FROM official_assessment_attempts WHERE application_id=? LIMIT 1",[app.id]);if(attempts.length){await c.rollback();return reply(409);}
  const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);if(final.length&&final[0].outcome!=="deferred"){await c.rollback();return reply(409);}
- await c.execute("INSERT INTO document_verifications(document_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[documentId,session.userId,b.outcome,b.notes.trim()]);
+ await c.execute("INSERT INTO document_verifications(document_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[documentId,session.userId,b.outcome,notes]);
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'document_verification_recorded')",[app.id,session.userId]);await c.commit();return reply(201);
  }catch(e){await c.rollback();throw e;}finally{c.release();}
  }catch{return reply(503);}
