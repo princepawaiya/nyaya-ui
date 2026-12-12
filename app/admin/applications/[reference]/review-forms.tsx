@@ -1,12 +1,15 @@
 "use client";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
-type Props={reference:string;rulesVersion:string;latestEligibility?:string;latestAssessment?:string;hasAssessment:boolean;hasTraining:boolean;assessmentOnly?:boolean};
-export default function ReviewForms({reference,rulesVersion,latestEligibility,latestAssessment,hasAssessment,hasTraining,assessmentOnly=false}:Props){
+type Props={reference:string;rulesVersion:string;latestEligibility?:string;latestAssessment?:string;hasAssessment:boolean;hasTraining:boolean;assessmentOnly?:boolean;officialEnabled?:boolean;officialState?:string};
+export default function ReviewForms({reference,rulesVersion,latestEligibility,latestAssessment,hasAssessment,hasTraining,assessmentOnly=false,officialEnabled=false,officialState}:Props){
  const router=useRouter();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const submit=async(review:Record<string,unknown>)=>{if(busy)return;setBusy(true);setMessage("");try{const r=await fetch("/api/admin/reviews",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference,review})});const result=await r.json();if(!r.ok)throw Error(result.message??"Review could not be saved.");setMessage("Review record saved.");router.refresh();}catch(e){setMessage(e instanceof Error?e.message:"Unable to save review.");}finally{setBusy(false);}};
- const eligibilityLocked=hasAssessment||hasTraining,assessmentLocked=hasTraining;
+ const [authorized,setAuthorized]=useState(false);
+ const officialLocked=authorized||!!officialState;
+ async function authorize(){if(busy||officialLocked||!window.confirm("Authorize one official examination: 20 questions, 30 minutes, qualifying score 16/20?"))return;setBusy(true);setMessage("");try{const r=await fetch("/api/admin/official-assessment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference,confirmed:true})});const result=await r.json();if(!r.ok)throw Error(result.message??"Authorization failed");setAuthorized(true);setMessage("Official examination authorized.");router.refresh();}catch(e){setMessage(e instanceof Error?e.message:"Authorization failed");}finally{setBusy(false);}}
+ const eligibilityLocked=hasAssessment||hasTraining||officialLocked,assessmentLocked=hasTraining||officialLocked;
  return <section className="bg-white border rounded-xl p-6 my-5 space-y-8"><div><h2 className="font-bold">Administrative review workflow</h2><p className="text-sm mt-1">Append-only records. Later stages lock earlier determinations. No entry here constitutes empanelment approval or certificate issuance.</p></div>
  {!assessmentOnly&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);submit({kind:"eligibility",outcome:f.get("outcome"),reasons:f.get("reasons"),rulesVersion});}}>
   <h3 className="font-semibold">1. Eligibility review</h3><p className="text-sm">Latest: {latestEligibility??"not recorded"}{eligibilityLocked?" · locked after later-stage record":""}</p>
@@ -14,6 +17,7 @@ export default function ReviewForms({reference,rulesVersion,latestEligibility,la
   <textarea name="reasons" required maxLength={4000} rows={4} disabled={busy||eligibilityLocked} className="border rounded p-3 w-full" placeholder="Reasoned eligibility record under the approved rules"/>
   <button disabled={busy||eligibilityLocked} className="bg-[#102b40] text-white rounded px-5 py-3 disabled:opacity-40">Record eligibility</button>
  </form>}
+ {officialEnabled&&!assessmentOnly&&<div className="space-y-2 border-t pt-6"><h3 className="font-semibold">Official examination authorization</h3><p className="text-sm">20 randomized questions · 30 minutes · 16/20 qualifying marks · one attempt.</p><p className="text-sm">Status: {officialState??(authorized?"authorized":"not authorized")}</p><button type="button" disabled={busy||officialLocked||hasTraining||latestEligibility!=="eligible"||!!(latestAssessment&&latestAssessment!=="pending")} className="bg-[#102b40] text-white rounded px-5 py-3 disabled:opacity-40" onClick={authorize}>Authorize official examination</button></div>}
  <form className="space-y-3 border-t pt-6" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const rawScore=String(f.get("score")??"").trim(),rawMax=String(f.get("maximumScore")??"").trim();submit({kind:"assessment",outcome:f.get("outcome"),reasons:f.get("reasons"),rulesVersion,authorityReference:f.get("authorityReference"),score:rawScore?Number(rawScore):null,maximumScore:rawMax?Number(rawMax):null});}}>
   <h3 className="font-semibold">2. Assessment / exemption</h3><p className="text-sm">Available only after eligibility is recorded as eligible. Latest: {latestAssessment??"not recorded"}{assessmentLocked?" · locked after training record":""}</p>
   <select name="outcome" disabled={busy||latestEligibility!=="eligible"||assessmentLocked} className="border rounded p-3 w-full"><option value="pending">Pending</option><option value="passed">Passed</option><option value="failed">Failed</option><option value="exempted">Exempted under approved authority</option></select>
