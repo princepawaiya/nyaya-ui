@@ -22,7 +22,7 @@ async function main(){
    const sql=(await readFile("db/"+file,"utf8")).replace(/^--.*$/gm,"");
    for(const statement of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(statement);
   }
-  const actor=randomUUID();await pool.execute("INSERT INTO admin_accounts VALUES(?)",[actor]);
+  const actor=randomUUID();await pool.execute("INSERT INTO admin_accounts(id) VALUES(?)",[actor]);
   const session:VerifiedSession={userId:actor,roles:["registrar"],active:true,mfaVerified:true,expiresAt:Date.now()+600000};
   const paper=generatePaper(syntheticBank),code="a".repeat(43);
   async function fixture(){
