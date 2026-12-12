@@ -24,7 +24,7 @@ async function main(){
    "CREATE TABLE application_acceptances(application_id CHAR(36) PRIMARY KEY,rules_version VARCHAR(100) NOT NULL)",
    "CREATE TABLE application_audit(id BIGINT AUTO_INCREMENT PRIMARY KEY,application_id CHAR(36) NOT NULL,actor_id VARCHAR(64) NOT NULL,event_type VARCHAR(100) NOT NULL)"
   ])await pool.query(sql);
-  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql"]){
+  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql"]){
    const sql=(await readFile("db/"+file,"utf8")).replace(/^--.*$/gm,"");
    for(const statement of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(statement);
   }
@@ -65,3 +65,4 @@ async function main(){
  }finally{await pool.end();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
+

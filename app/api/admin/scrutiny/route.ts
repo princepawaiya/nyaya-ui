@@ -18,9 +18,11 @@ export async function POST(req:NextRequest){
  const c=await getPool().getConnection();
  try{await c.beginTransaction();const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[data.reference]);if(!rows.length){await c.rollback();return reply(404);}
  if(!session.roles.includes("registrar")){const [assigned]=await c.execute<RowDataPacket[]>("SELECT account_id FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[rows[0].id,session.userId]);if(!assigned.length){await c.rollback();return reply(404);}}
+ const [attempts]=await c.execute<RowDataPacket[]>("SELECT id FROM official_assessment_attempts WHERE application_id=? LIMIT 1",[rows[0].id]);if(attempts.length){await c.rollback();return reply(409);}
  const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[rows[0].id]);if(final.length&&final[0].outcome!=="deferred"){await c.rollback();return reply(409);}
  await c.execute("INSERT INTO application_scrutiny(application_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[rows[0].id,session.userId,data.outcome,data.notes.trim()]);
  if(data.applicantMessage?.trim())await c.execute("INSERT INTO applicant_observations(application_id,officer_id,message) VALUES(?,?,?)",[rows[0].id,session.userId,data.applicantMessage.trim()]);
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'preliminary_scrutiny_recorded')",[rows[0].id,session.userId]);await c.commit();return reply(201);
  }catch{await c.rollback();return reply(503);}finally{c.release();}
 }
+

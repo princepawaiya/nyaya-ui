@@ -44,6 +44,8 @@ export async function recordReview(session:VerifiedSession,reference:string,revi
   const [elig]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
   const [assess]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_assessment_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
   const [training]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_training_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
+  const [attempts]=await c.execute<RowDataPacket[]>("SELECT state FROM official_assessment_attempts WHERE application_id=? ORDER BY attempt_number DESC LIMIT 1",[id]);
+  if(attempts.length&&(review.kind!=="training"||["authorized","started"].includes(attempts[0].state)))throw Error("Official assessment workflow locked");
   if(review.kind==="eligibility"&&(assess.length||training.length))throw Error("Eligibility stage locked");
   if(review.kind==="assessment"){
    if(String(elig[0]?.outcome)!=="eligible")throw Error("Eligibility prerequisite not met");
@@ -55,3 +57,4 @@ export async function recordReview(session:VerifiedSession,reference:string,revi
   await c.commit();
  }catch(e){await c.rollback();throw e;}finally{c.release();}
 }
+

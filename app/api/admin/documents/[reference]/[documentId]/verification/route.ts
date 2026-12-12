@@ -23,9 +23,11 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{reference:s
  const app=apps[0];if(!app){await c.rollback();return reply(404);}
  if(!session.roles.includes("registrar")){const [a]=await c.execute<RowDataPacket[]>("SELECT account_id FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[app.id,session.userId]);if(!a.length){await c.rollback();return reply(404);}}
  const [d]=await c.execute<RowDataPacket[]>("SELECT id FROM application_documents WHERE id=? AND application_id=? AND review_status='scanned_clean' FOR UPDATE",[documentId,app.id]);if(!d.length){await c.rollback();return reply(404);}
+ const [attempts]=await c.execute<RowDataPacket[]>("SELECT id FROM official_assessment_attempts WHERE application_id=? LIMIT 1",[app.id]);if(attempts.length){await c.rollback();return reply(409);}
  const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);if(final.length&&final[0].outcome!=="deferred"){await c.rollback();return reply(409);}
  await c.execute("INSERT INTO document_verifications(document_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[documentId,session.userId,b.outcome,b.notes.trim()]);
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'document_verification_recorded')",[app.id,session.userId]);await c.commit();return reply(201);
  }catch(e){await c.rollback();throw e;}finally{c.release();}
  }catch{return reply(503);}
 }
+

@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:unit": "tsc scripts/test-submission.ts scripts/test-private-storage.ts scripts/test-assessment-unit.ts --outDir .ci-tests --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .ci-tests/scripts/test-submission.js && node .ci-tests/scripts/test-private-storage.js && node .ci-tests/scripts/test-assessment-unit.js",
+    "test:integration": "tsc scripts/test-institutional.ts scripts/test-assessment-integration.ts --outDir .ci-institutional --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .ci-institutional/scripts/test-institutional.js && node .ci-institutional/scripts/test-assessment-integration.js",
+    "assessment:expire": "tsc scripts/score-expired-assessments.ts --outDir .assessment-worker --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .assessment-worker/scripts/score-expired-assessments.js"
   },
   "dependencies": {
     "framer-motion": "^12.38.0",

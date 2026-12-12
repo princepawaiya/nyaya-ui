@@ -1,11 +1,14 @@
-import { randomUUID } from "node:crypto";
-import { realpath, readFile, stat, unlink, rmdir } from "node:fs/promises";
+import { randomUUID, randomBytes } from "node:crypto";
+import { realpath, readFile, stat, unlink, rmdir, mkdtemp } from "node:fs/promises";
 import path from "node:path";
+import {tmpdir} from "node:os";
 import { PDFDocument } from "pdf-lib";
 import { storeDocument, readDocument } from "../lib/private-document-storage";
 
 async function main(){
- const root=await realpath(process.env.SAMANJASYA_PRIVATE_STORAGE ?? "");
+ const root=await realpath(await mkdtemp(path.join(tmpdir(),"sam-storage-test-")));
+ process.env.SAMANJASYA_PRIVATE_STORAGE=root;
+ process.env.SAMANJASYA_STORAGE_KEY=randomBytes(32).toString("hex");
  const applicationId=randomUUID();
  const pdf=await PDFDocument.create();
  pdf.addPage().drawText("Synthetic storage test - no applicant data");
@@ -21,7 +24,9 @@ async function main(){
  } finally {
   await unlink(file);
   await rmdir(path.dirname(file));
+  await rmdir(root);
  }
  console.log("Encrypted document round trip: PASS");
 }
 main().catch(()=>{console.error("Encrypted document round trip: FAIL");process.exitCode=1;});
+

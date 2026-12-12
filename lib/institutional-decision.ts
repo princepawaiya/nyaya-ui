@@ -21,6 +21,8 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
   if(!assignments.length)throw Error("Assignment required");
   const [prior]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
   if(prior.length&&prior[0].outcome!=="deferred")throw Error("Final decision already exists");
+  const [attempts]=await c.execute<RowDataPacket[]>("SELECT state FROM official_assessment_attempts WHERE application_id=? AND state IN ('authorized','started') LIMIT 1",[app.id]);
+  if(attempts.length)throw Error("Official assessment workflow locked");
   let panel:string|null=null,number:string|null=null,start:string|null=null,end:string|null=null;
   if(outcome==="approved"){
    const [e]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
@@ -36,3 +38,4 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
   await c.commit();
  }catch(e){await c.rollback();throw e;}finally{c.release();}
 }
+
