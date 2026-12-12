@@ -51,6 +51,9 @@ export async function POST(req:Request){
  if(awaiting)status="Corrected application received — awaiting scrutiny";
  const certificateAvailable=process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED==="true"&&cert.length>0;
  if(certificateAvailable)status="Empanelled — certificate available";
- return reply({ok:true,status,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
+ const assessmentEnabled=process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED==="true"&&process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED==="true";
+ let examination: {state:string;attemptNumber:number}|undefined;
+ if(assessmentEnabled&&!awaiting){const [attempts]=await getPool().execute<RowDataPacket[]>("SELECT state,attempt_number FROM official_assessment_attempts WHERE application_id=? ORDER BY attempt_number DESC LIMIT 1",[id]);const a=attempts[0];if(a&&["authorized","started","submitted","expired","revoked"].includes(a.state))examination={state:String(a.state),attemptNumber:Number(a.attempt_number)};}
+ return reply({ok:true,status,examination,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
  }catch{return reply({ok:false},503);}
 }
