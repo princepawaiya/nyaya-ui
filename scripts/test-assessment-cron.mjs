@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,readFile,writeFile,chmod,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {spawnSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
+if(process.platform!=='linux')throw new Error('Run the Hostinger wrapper integration check on Linux (CI).');
+const root=await mkdtemp(path.join(tmpdir(),'sam-cron-test-'));
+try{
+ const privateDir=path.join(root,'private'),app=path.join(root,'release');
+ await mkdir(privateDir,{mode:0o700});
+ await mkdir(path.join(app,'.assessment-worker/scripts'),{recursive:true});
+ const worker=path.join(app,'.assessment-worker/scripts/score-expired-assessments.js');
+ const envFile=path.join(privateDir,'worker.env');
+ await writeFile(envFile,'DB_PASSWORD="synthetic-secret-never-log"\nSAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED=false\nSAMANJASYA_REVIEW_RECORDING_ENABLED=false\n',{mode:0o600});
+ await writeFile(worker,`if(process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED!=='false'||process.env.DB_PASSWORD!=='synthetic-secret-never-log'||process.env.UNEXPECTED_SECRET)process.exit(9);console.log('Synthetic disabled worker');`);
+ const source=await readFile('scripts/hostinger-assessment-cron.sh','utf8');
+ const wrapper=path.join(root,'wrapper.sh');
+ await writeFile(wrapper,source.replace(/^PRIVATE_DIR=.*$/m,`PRIVATE_DIR=${privateDir}`).replace(/^APP_LINK=.*$/m,`APP_LINK=${app}`).replace(/^NODE=.*$/m,`NODE=${process.execPath}`));
+ const run=()=>spawnSync('/bin/bash',[wrapper],{env:{...process.env,SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED:'true',UNEXPECTED_SECRET:'inherited-secret'},encoding:'utf8'});
+ assert.equal(run().status,0);
+ let log=await readFile(path.join(privateDir,'logs',(await readdir(path.join(privateDir,'logs')))[0]),'utf8');
+ assert.match(log,/START timeout worker/);assert.match(log,/Synthetic disabled worker/);assert.match(log,/END exit=0/);
+ assert.ok(!log.includes('synthetic-secret-never-log'));assert.ok(!log.includes('inherited-secret'));
+ await chmod(envFile,0o644);assert.notEqual(run().status,0);await chmod(envFile,0o600);
+ await writeFile(worker,'process.exit(7);');assert.equal(run().status,7);
+ const lock=spawn('/usr/bin/flock',['-x',path.join(privateDir,'worker.lock'),process.execPath,'-e','console.log("locked");setTimeout(()=>{},1000)'],{stdio:['ignore','pipe','inherit']});
+ await once(lock.stdout,'data');assert.equal(run().status,0);await once(lock,'exit');
+ log=await readFile(path.join(privateDir,'logs',(await readdir(path.join(privateDir,'logs')))[0]),'utf8');
+ assert.match(log,/END exit=7/);assert.match(log,/SKIP previous timeout worker/);
+ await rm(worker);assert.notEqual(run().status,0);
+ console.log('PASS: cron environment isolation, credential permissions, private logging, nonzero exit propagation, overlap lock and missing artifact failure.');
+}finally{await rm(root,{recursive:true,force:true});}

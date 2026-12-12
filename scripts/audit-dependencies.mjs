@@ -7,4 +7,4 @@ for (const [scope, args] of [['all', []], ['production', ['--omit=dev']]]) {
   console.log('AUDIT_' + scope + '=' + JSON.stringify(report));
   findings ||= report.metadata.vulnerabilities.total > 0;
 }
-if (findings && !process.argv.includes('--report-only')) process.exitCode = 1;
+if (findings) process.exitCode = 1;

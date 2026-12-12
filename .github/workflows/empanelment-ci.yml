@@ -24,12 +24,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Resolve compatible security candidate
-        run: node scripts/prepare-security-candidate.mjs
       - run: npm ci
       - name: Dependency security inventory
         run: |
-          node scripts/audit-dependencies.mjs --report-only
+          npm run test:security
       - run: npx tsc --noEmit
       - name: Unit and synthetic submission/security tests
         run: npm run test:unit
@@ -44,5 +42,9 @@ jobs:
           docker exec sam-ci-db healthcheck.sh --connect --innodb_initialized
           npm run test:integration
           rm -rf .ci-institutional
+      - name: Private cron wrapper security tests
+        run: npm run test:cron
       - run: npm run build
+      - name: Disabled timeout worker smoke test
+        run: npm run assessment:expire
 
