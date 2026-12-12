@@ -24,6 +24,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Resolve compatible security candidate
+        run: node scripts/prepare-security-candidate.mjs
       - run: npm ci
       - name: Dependency security inventory
         run: |
