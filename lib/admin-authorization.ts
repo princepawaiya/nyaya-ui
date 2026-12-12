@@ -8,11 +8,11 @@ export const permissions = [
 export type Permission = typeof permissions[number];
 export type Role = "super_admin"|"registrar"|"scrutiny_officer"|"assessment_officer"|"committee_member"|"audit_officer";
 const grants:Record<Role,readonly Permission[]> = {
- super_admin:["users.manage","system.configure"],
- registrar:["applications.read","documents.read","certificates.issue"],
+ super_admin:["users.manage","system.configure","decisions.record","certificates.issue"],
+ registrar:["applications.read","documents.read","decisions.record","certificates.issue"],
  scrutiny_officer:["applications.read","documents.read","scrutiny.record"],
  assessment_officer:["applications.read","assessment.record","training.record"],
- committee_member:["applications.read","documents.read","decisions.record"],
+ committee_member:["applications.read","documents.read"],
  audit_officer:["audit.read"]
 };
 export interface VerifiedSession {

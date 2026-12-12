@@ -13,7 +13,7 @@ export async function POST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers});
  if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
  const session=await sessionFor(req);
- if(!session||!session.roles.includes("registrar"))return reply(403);
+ if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"))return reply(403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply(415);
  const reader=req.body?.getReader();if(!reader)return reply(400);
  try{
@@ -27,7 +27,7 @@ export async function POST(req:NextRequest){
 }
 export async function GET(req:NextRequest){
  const session=await sessionFor(req);
- if(!session||!session.roles.includes("registrar"))return NextResponse.json({ok:false},{status:403,headers});
+ if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"))return NextResponse.json({ok:false},{status:403,headers});
  try{
  const bytes=await downloadCertificate(session,req.nextUrl.searchParams.get("reference")??"");
  return new NextResponse(Buffer.from(bytes),{headers:{...headers,"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=empanelment-certificate.pdf","X-Content-Type-Options":"nosniff"}});

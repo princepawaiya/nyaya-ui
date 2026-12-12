@@ -17,11 +17,11 @@ export async function certificateAction(session:VerifiedSession,reference:string
  await c.beginTransaction();
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data FROM applications WHERE reference=? FOR UPDATE",[reference]);const app=apps[0];if(!app)throw Error("Unavailable");
  const [decisions]=await c.execute<RowDataPacket[]>("SELECT id,officer_id,outcome,panel,panel_number,authority_reference,DATE_FORMAT(starts_on,'%Y-%m-%d') AS start_date,DATE_FORMAT(ends_on,'%Y-%m-%d') AS end_date FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);const d=decisions[0];
- if(!d||d.outcome!=="approved"||d.officer_id===actor)throw Error("Separate authorised issuer required");
+ if(!d||d.outcome!=="approved")throw Error("Approved decision required");
  const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
  if(input.action==="issue"){
  if(certs.length)throw Error("Certificate already recorded");
- const today=new Date().toISOString().slice(0,10);
+ const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
  if(today<d.start_date||today>d.end_date)throw Error("Tenure inactive");
  const data=typeof app.applicant_data==="string"?JSON.parse(app.applicant_data):app.applicant_data;
  const name=[data?.firstName,data?.lastName].filter(v=>typeof v==="string").join(" ").trim();
@@ -47,7 +47,7 @@ export async function downloadCertificate(session:VerifiedSession,reference:stri
  try{
  await c.beginTransaction();
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!apps.length)throw Error("Unavailable");
- const [rows]=await c.execute<RowDataPacket[]>("SELECT c.pdf FROM institutional_certificates c JOIN institutional_decisions d ON d.id=c.decision_id AND d.application_id=c.application_id WHERE c.application_id=? AND c.revoked_at IS NULL AND d.outcome='approved' AND UTC_DATE() BETWEEN d.starts_on AND d.ends_on",[apps[0].id]);if(!rows.length)throw Error("Unavailable");
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT c.pdf FROM institutional_certificates c JOIN institutional_decisions d ON d.id=c.decision_id AND d.application_id=c.application_id WHERE c.application_id=? AND c.revoked_at IS NULL AND d.outcome='approved' AND DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE)) BETWEEN d.starts_on AND d.ends_on",[apps[0].id]);if(!rows.length)throw Error("Unavailable");
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'institutional_certificate_download')",[apps[0].id,actor]);
  await c.commit();return new Uint8Array(rows[0].pdf);
  }catch(e){await c.rollback();throw e;}finally{c.release();}

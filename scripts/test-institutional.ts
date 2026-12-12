@@ -20,18 +20,18 @@ async function main(){
   // Minimal MariaDB baseline for the modules under test, not a production schema export.
   for(const sql of [
    "CREATE TABLE applications(id CHAR(36) PRIMARY KEY,reference VARCHAR(64) NOT NULL UNIQUE,applicant_data JSON NOT NULL)",
-   "CREATE TABLE admin_accounts(id CHAR(36) PRIMARY KEY)",
+   "CREATE TABLE admin_accounts(id CHAR(36) PRIMARY KEY,display_name VARCHAR(255) NOT NULL DEFAULT 'Synthetic officer')",
    "CREATE TABLE application_acceptances(application_id CHAR(36) PRIMARY KEY,rules_version VARCHAR(100) NOT NULL)",
    "CREATE TABLE application_audit(id BIGINT AUTO_INCREMENT PRIMARY KEY,application_id CHAR(36) NOT NULL,actor_id VARCHAR(64) NOT NULL,event_type VARCHAR(100) NOT NULL)"
   ])await pool.query(sql);
-  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql"]){
+  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql","017_final_approval_mariadb.sql"]){
    const sql=(await readFile("db/"+file,"utf8")).replace(/^--.*$/gm,"");
    for(const statement of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(statement);
   }
   const app=randomUUID(),reference="SAM-2026-"+app.toUpperCase();
   await pool.execute("INSERT INTO applications VALUES(?,?,?)",[app,reference,JSON.stringify({firstName:"Synthetic",lastName:"Applicant"})]);
   await pool.execute("INSERT INTO application_acceptances VALUES(?,?)",[app,"test-only"]);
-  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts VALUES(?)",[userId]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
+  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts(id) VALUES(?)",[userId]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
   const registrar=await session("registrar"),assessor=await session("assessment_officer"),committee=await session("committee_member"),outsider=await session("assessment_officer");
   await pool.execute("INSERT INTO institutional_authorities VALUES(?,?,?,1),(?,?,?,1)",[app,assessor.userId,"synthetic assignment",app,committee.userId,"synthetic committee authority"]);
   const eligibility={kind:"eligibility",outcome:"eligible",reasons:"Synthetic eligibility",rulesVersion:"test-only"} as const;
@@ -48,11 +48,11 @@ async function main(){
   await assert.rejects(recordReview(assessor,reference,training));
   await recordReview(assessor,reference,assessment);
   await recordReview(assessor,reference,training);
-  await assert.rejects(recordInstitutionalDecision(registrar,reference,decision));
-  await recordInstitutionalDecision(committee,reference,decision);
+  await assert.rejects(recordInstitutionalDecision(committee,reference,decision));
+  await recordInstitutionalDecision(registrar,reference,decision);
   await assert.rejects(recordInstitutionalDecision(committee,reference,decision));
   await assert.rejects(recordReview(registrar,reference,eligibility));
-  await assert.rejects(certificateAction({...committee,roles:["committee_member","registrar"]},reference,{action:"issue"}));
+  const [beforeIssue]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM institutional_certificates WHERE application_id=?",[app]);assert.equal(Number(beforeIssue[0].n),0);
   await certificateAction(registrar,reference,{action:"issue"});
   await assert.rejects(certificateAction(registrar,reference,{action:"issue"}));
   const pdf=await downloadCertificate(registrar,reference);
