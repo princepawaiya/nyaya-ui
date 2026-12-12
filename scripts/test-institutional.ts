@@ -24,7 +24,7 @@ async function main(){
    "CREATE TABLE application_acceptances(application_id CHAR(36) PRIMARY KEY,rules_version VARCHAR(100) NOT NULL)",
    "CREATE TABLE application_audit(id BIGINT AUTO_INCREMENT PRIMARY KEY,application_id CHAR(36) NOT NULL,actor_id VARCHAR(64) NOT NULL,event_type VARCHAR(100) NOT NULL)"
   ])await pool.query(sql);
-  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql","017_final_approval_mariadb.sql"]){
+  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql","017_final_approval_mariadb.sql","019_certificate_signatories_mariadb.sql"]){
    const sql=(await readFile("db/"+file,"utf8")).replace(/^--.*$/gm,"");
    for(const statement of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(statement);
   }
@@ -38,11 +38,11 @@ async function main(){
   const assessment={kind:"assessment",outcome:"passed",reasons:"Synthetic assessment",rulesVersion:"test-only",authorityReference:"synthetic authority",score:18,maximumScore:20} as const;
   const today=new Date().toISOString().slice(0,10);
   const training={kind:"training",outcome:"completed",notes:"Synthetic training",trainingReference:"synthetic batch",completedOn:today} as const;
-  const decision={outcome:"approved",reasons:"Synthetic decision",conflictDeclaration:"Synthetic declaration",quorumReference:"Synthetic minutes",noConflict:true,panel:panels[0],startsOn:"2020-01-01",endsOn:"2099-01-01"};
+  const decision={outcome:"approved",reasonOption:"All empanelment requirements satisfied",comments:"",conflictDeclaration:"No conflict identified",authorityBasis:"Registrar authorization",noConflict:true,panel:panels[0],startsOn:"2020-01-01",endsOn:"2099-01-01"};
   await assert.rejects(recordReview(assessor,reference,eligibility));
   await assert.rejects(recordReview(assessor,reference,assessment));
   await assert.rejects(recordInstitutionalDecision(committee,reference,decision));
-  await assert.rejects(certificateAction(registrar,reference,{action:"issue"}));
+  await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]}));
   await recordReview(registrar,reference,eligibility);
   await assert.rejects(recordReview(outsider,reference,assessment));
   await assert.rejects(recordReview(assessor,reference,training));
@@ -53,8 +53,9 @@ async function main(){
   await assert.rejects(recordInstitutionalDecision(committee,reference,decision));
   await assert.rejects(recordReview(registrar,reference,eligibility));
   const [beforeIssue]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM institutional_certificates WHERE application_id=?",[app]);assert.equal(Number(beforeIssue[0].n),0);
-  await certificateAction(registrar,reference,{action:"issue"});
-  await assert.rejects(certificateAction(registrar,reference,{action:"issue"}));
+  await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[]}));
+  await certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]});
+  await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]}));
   const pdf=await downloadCertificate(registrar,reference);
   assert.equal(Buffer.from(pdf).subarray(0,5).toString(),"%PDF-");
   const [records]=await pool.execute<RowDataPacket[]>("SELECT a.reference,d.panel_number,c.certificate_number FROM applications a JOIN institutional_decisions d ON d.application_id=a.id JOIN institutional_certificates c ON c.decision_id=d.id AND c.application_id=a.id WHERE a.id=?",[app]);

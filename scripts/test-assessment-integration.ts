@@ -62,7 +62,7 @@ async function main(){
   await assert.rejects(recordReview(session,f.reference,{kind:"eligibility",outcome:"ineligible",reasons:"Synthetic",rulesVersion:"test-only"}),/locked/);
   await assert.rejects(recordReview({...session,mfaVerified:false},f.reference,review));
   await pool.execute("INSERT INTO institutional_authorities VALUES(?,?,?,1)",[f.id,actor,"Synthetic"]);
-  const rejection={outcome:"rejected",reasons:"Synthetic",conflictDeclaration:"Synthetic",quorumReference:"Synthetic",noConflict:true};
+  const rejection={outcome:"rejected",reasonOption:"Assessment not qualified",comments:"",conflictDeclaration:"No conflict identified",authorityBasis:"Registrar authorization",noConflict:true};
   await assert.rejects(recordInstitutionalDecision({...session,roles:["committee_member"]},f.reference,rejection),/Access denied/);
   await assert.rejects(recordInstitutionalDecision(session,f.reference,rejection),/locked/);
   await pool.execute("UPDATE official_assessment_attempts SET expires_at=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE id=?",[f.attempt]);

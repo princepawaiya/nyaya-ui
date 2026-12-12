@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {PDFDocument,StandardFonts,rgb} from "pdf-lib";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
+import {validateSignatories} from "./institutional-options";
 import type {RowDataPacket} from "mysql2";
 
 const validate=(session:VerifiedSession,reference:string)=>{
@@ -21,6 +22,7 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
  if(input.action==="issue"){
  if(certs.length)throw Error("Certificate already recorded");
+ const signatories=validateSignatories(input.signatories);
  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
  if(today<d.start_date||today>d.end_date)throw Error("Tenure inactive");
  const data=typeof app.applicant_data==="string"?JSON.parse(app.applicant_data):app.applicant_data;
@@ -30,9 +32,10 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
  page.drawRectangle({x:20,y:20,width:802,height:555,borderColor:rgb(.66,.52,.27),borderWidth:2});
  const lines=["Samanjasya Arbitration, Mediation & ODR Council","Certificate of Empanelment",name,String(d.panel),"Application reference: "+reference.toUpperCase(),"Panel number: "+String(d.panel_number),"Approved tenure: "+d.start_date+" to "+d.end_date,"Certificate ID: "+id,"Issue date: "+today,"Institutional authority reference: "+String(d.authority_reference)];
- for(let i=0;i<lines.length;i++){const line=lines[i],f=i<3?bold:font;let size=i===0?18:i===1?28:i===2?22:12;while(size>8&&f.widthOfTextAtSize(line,size)>730)size--;page.drawText(line,{x:55,y:525-i*46,size,font:f,color:rgb(.06,.17,.25),maxWidth:730});}
+ for(let i=0;i<lines.length;i++){const line=lines[i],f=i<3?bold:font;let size=i===0?18:i===1?28:i===2?22:12;while(size>8&&f.widthOfTextAtSize(line,size)>730)size--;page.drawText(line,{x:55,y:525-i*36,size,font:f,color:rgb(.06,.17,.25),maxWidth:730});}
+ for(let i=0;i<signatories.length;i++){const signer=signatories[i],w=730/signatories.length,x=55+w*i;for(const [line,y,f] of [[signer.name,112,bold],[signer.title,94,font]] as const){let size=12;while(size>7&&f.widthOfTextAtSize(line,size)>w-12)size--;if(f.widthOfTextAtSize(line,size)>w-12)throw Error("Signatory name too long for certificate");page.drawText(line,{x:x+(w-f.widthOfTextAtSize(line,size))/2,y,size,font:f,color:rgb(.06,.17,.25)});}}
  const pdf=Buffer.from(await doc.save());
- await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf) VALUES(?,?,?,?,?)",[app.id,d.id,actor,id,pdf]);
+ await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf,signatories) VALUES(?,?,?,?,?,?)",[app.id,d.id,actor,id,pdf,JSON.stringify(signatories)]);
  }else{
  const reason=input.reason;if(typeof reason!=="string"||!reason.trim()||reason.length>1000||!certs.length||certs[0].revoked_at)throw Error("Invalid revocation");
  await c.execute("UPDATE institutional_certificates SET revoked_at=UTC_TIMESTAMP(3),revocation_reason=? WHERE application_id=?",[reason.trim(),app.id]);

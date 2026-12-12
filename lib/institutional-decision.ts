@@ -2,6 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
+import {structuredDecision} from "./institutional-options";
 import type {RowDataPacket} from "mysql2";
 
 export const panels=["Bulk Arbitrator","Arbitrator above 15 years professional experience","Arbitrator less than 15 years","Mediator"] as const;
@@ -11,7 +12,8 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
  const actor=requirePermission(session,"decisions.record");
  const role=session.roles.includes("registrar")?"registrar":session.roles.includes("super_admin")?"super_admin":null;
  if(!role)throw Error("Final approval authority required");
- const outcome=required(input.outcome,20),reasons=required(input.reasons,4000),conflict=required(input.conflictDeclaration,1000),quorum=required(input.quorumReference,255);
+ const structured=structuredDecision(input,role);
+ const outcome=required(input.outcome,20),reasons=required(structured.reasons,4000),conflict=required(input.conflictDeclaration,1000),quorum=required(structured.quorumReference,255);
  if(!["approved","rejected","deferred"].includes(outcome)||input.noConflict!==true)throw Error("Invalid decision");
  const c=await getPool().getConnection();
  try{
