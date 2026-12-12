@@ -62,7 +62,9 @@ async function main(){
   await assert.rejects(recordReview(session,f.reference,{kind:"eligibility",outcome:"ineligible",reasons:"Synthetic",rulesVersion:"test-only"}),/locked/);
   await assert.rejects(recordReview({...session,mfaVerified:false},f.reference,review));
   await pool.execute("INSERT INTO institutional_authorities VALUES(?,?,?,1)",[f.id,actor,"Synthetic"]);
-  await assert.rejects(recordInstitutionalDecision({...session,roles:["committee_member"]},f.reference,{outcome:"rejected",reasons:"Synthetic",conflictDeclaration:"Synthetic",quorumReference:"Synthetic",noConflict:true}),/locked/);
+  const rejection={outcome:"rejected",reasons:"Synthetic",conflictDeclaration:"Synthetic",quorumReference:"Synthetic",noConflict:true};
+  await assert.rejects(recordInstitutionalDecision({...session,roles:["committee_member"]},f.reference,rejection),/Access denied/);
+  await assert.rejects(recordInstitutionalDecision(session,f.reference,rejection),/locked/);
   await pool.execute("UPDATE official_assessment_attempts SET expires_at=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE id=?",[f.attempt]);
   // Late payload must never replace the saved answers, even at final submit.
   assert.equal((await call("submit",{answers:Object.fromEntries(paper.questions.map(q=>[q.id,q.correctIndex]))})).body.state,"expired");
