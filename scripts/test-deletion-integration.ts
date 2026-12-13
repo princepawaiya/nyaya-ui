@@ -53,7 +53,7 @@ async function main(){
   await pool.execute("INSERT INTO application_training_records(application_id,officer_id,outcome,training_reference,notes,completed_on) VALUES(?,?,'completed','Synthetic','Synthetic',UTC_DATE())",[id,actor]);
   if(approved){
    await pool.execute("INSERT INTO institutional_decisions(application_id,officer_id,outcome,authority_reference,reasons,conflict_declaration,quorum_reference,panel,panel_number,starts_on,ends_on,recorded_at,approver_name,approver_role) VALUES(?,?,'approved','Synthetic','Synthetic','none','Synthetic','Bulk Arbitrator',?,DATE_SUB(UTC_DATE(),INTERVAL 5 DAY),DATE_ADD(UTC_DATE(),INTERVAL 360 DAY),TIMESTAMPADD(DAY,-5,UTC_TIMESTAMP(3)),'Synthetic officer','super_admin')",[id,actor,"SAM-P-"+randomUUID()]);
-   await certificateAction(admin,reference,{action:"issue",signatories:[{name:"Synthetic Director",title:"Director"}]});
+   await certificateAction(admin,reference,{action:"issue",signatories:[{name:"Synthetic Director",title:"Director"},{name:"Synthetic Registrar",title:"Registrar"}]});
   }
   return {id,reference,request,document};
  }

@@ -55,6 +55,12 @@ async function main(){
   const [beforeIssue]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM institutional_certificates WHERE application_id=?",[app]);assert.equal(Number(beforeIssue[0].n),0);
   await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[]}));
   await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"}]}));
+  for(const count of [2,3,4]){
+   const signatories=Array.from({length:count},(_,i)=>({name:"Synthetic Officer "+(i+1),title:"Director"}));
+   const preview=await certificateAction(registrar,reference,{action:"preview",signatories});
+   assert.ok(preview);assert.equal(Buffer.from(preview).subarray(0,5).toString(),"%PDF-");
+  }
+  const [afterPreview]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM institutional_certificates WHERE application_id=?",[app]);assert.equal(Number(afterPreview[0].n),0);
   await certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]});
   await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]}));
   const pdf=await downloadCertificate(registrar,reference);

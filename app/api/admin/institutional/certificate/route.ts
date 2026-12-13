@@ -21,7 +21,8 @@ export async function POST(req:NextRequest){
  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return reply(413);}chunks.push(value);}
  const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(!body||typeof body.reference!=="string"||!body.input||typeof body.input!=="object"||Array.isArray(body.input))return reply(400);
- await certificateAction(session,body.reference,body.input);
+ const pdf=await certificateAction(session,body.reference,body.input);
+ if(body.input.action==="preview"&&pdf)return new NextResponse(Buffer.from(pdf),{headers:{...headers,"Content-Type":"application/pdf","Content-Disposition":"inline; filename=certificate-preview.pdf","X-Content-Type-Options":"nosniff"}});
  return reply(201);
  }catch{return reply(422);}
 }

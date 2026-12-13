@@ -12,7 +12,7 @@ const validate=(session:VerifiedSession,reference:string)=>{
 };
 export async function certificateAction(session:VerifiedSession,reference:string,input:Record<string,unknown>){
  const actor=validate(session,reference);
- if(input.action!=="issue"&&input.action!=="revoke")throw Error("Invalid action");
+ if(input.action!=="issue"&&input.action!=="revoke"&&input.action!=="preview")throw Error("Invalid action");
  const c=await getPool().getConnection();
  try{
  await c.beginTransaction();
@@ -20,7 +20,7 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const [decisions]=await c.execute<RowDataPacket[]>("SELECT id,officer_id,outcome,panel,panel_number,authority_reference,DATE_FORMAT(starts_on,'%Y-%m-%d') AS start_date,DATE_FORMAT(ends_on,'%Y-%m-%d') AS end_date FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);const d=decisions[0];
  if(!d||d.outcome!=="approved")throw Error("Approved decision required");
  const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
- if(input.action==="issue"){
+ if(input.action==="issue"||input.action==="preview"){
  if(certs.length)throw Error("Certificate already recorded");
  const signatories=validateSignatories(input.signatories);
  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
@@ -29,7 +29,8 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const name=[data?.title,data?.firstName,data?.lastName].filter(v=>typeof v==="string").join(" ").trim();
  if(!name||name.length>200)throw Error("Applicant name unavailable");
  const id=randomUUID();
- const pdf=Buffer.from(await renderEmpanelmentCertificate({name,panel:String(d.panel),panelNumber:String(d.panel_number),certificateNumber:id,startDate:d.start_date,endDate:d.end_date,signatories}));
+ const pdf=Buffer.from(await renderEmpanelmentCertificate({name,panel:String(d.panel),panelNumber:String(d.panel_number),certificateNumber:input.action==="preview"?"NOT ISSUED":id,preview:input.action==="preview",startDate:d.start_date,endDate:d.end_date,signatories}));
+ if(input.action==="preview"){await c.rollback();return pdf;}
  await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf,signatories) VALUES(?,?,?,?,?,?)",[app.id,d.id,actor,id,pdf,JSON.stringify(signatories)]);
  }else{
  const reason=input.reason;if(typeof reason!=="string"||!reason.trim()||reason.length>1000||!certs.length||certs[0].revoked_at)throw Error("Invalid revocation");
