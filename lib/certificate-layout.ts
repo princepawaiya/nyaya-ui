@@ -28,8 +28,8 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  p.drawRectangle({x:112,y:350,width:W-224,height:45,color:navy,borderColor:gold,borderWidth:2});
  center("CERTIFICATE OF EMPANELMENT",W/2,363,W-250,28,bold,ivory);
  line(280,341,562);
- center("This is to certify that",W/2,319,700,16);
- center(d.name,W/2,282,730,34,italic);
+ center("This is to certify that",W/2,319,650,16);
+ center(d.name,W/2,282,650,34,italic);
  line(265,269,577);
  const role=d.panel==="Mediator"?"a Mediator":"an Arbitrator";
  center("has been empanelled with Samanjasya Arbitration, Mediation & ODR Council (Samanjasya ODR)",W/2,244,745,14);
@@ -38,8 +38,16 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  const boxes=[["CLASSIFICATION",d.panel],["PANEL NUMBER",d.panelNumber],["CERTIFICATE NUMBER",d.certificateNumber],["VALIDITY","From "+date(d.startDate),"to "+date(d.endDate)]];
  const bw=174,gap=10,left=(W-4*bw-3*gap)/2;
  boxes.forEach((b,i)=>{const x=left+i*(bw+gap);p.drawRectangle({x,y:132,width:bw,height:72,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:183,width:bw,height:21,color:pale});center(b[0],x+bw/2,189,bw-8,11,bold);const value=b[1];if(i===0&&value.length>25){const words=value.split(" ");let first="",second="";for(const word of words){if(!second&&(first+" "+word).trim().length<=25)first=(first+" "+word).trim();else second=(second+" "+word).trim();}center(first,x+bw/2,161,bw-10,13);center(second,x+bw/2,145,bw-10,13);}else{center(value,x+bw/2,b[2]?161:153,bw-8,i===2?9:12);if(b[2])center(b[2],x+bw/2,145,bw-8,12);}});
+ // Decorative institutional seal, not a cryptographic signature.
+ const sealX=W-49,sealY=310,sealR=24;
+ p.drawCircle({x:sealX,y:sealY,size:sealR,borderColor:gold,borderWidth:1.5,color:ivory});
+ p.drawCircle({x:sealX,y:sealY,size:sealR-4,borderColor:navy,borderWidth:.6});
+ center("SAMANJASYA",sealX,sealY+5,37,6,bold);
+ center("ODR",sealX,sealY-5,35,10,bold);
+ center("SEAL",sealX,sealY-14,30,5,bold);
  const sw=730/d.signatories.length;
- d.signatories.forEach((s,i)=>{const x=(W-730)/2+sw*i,mid=x+sw/2;line(x+12,82,x+sw-12);center(s.name,mid,65,sw-20,12,bold);center(s.title,mid,50,sw-20,11);center("(Samanjasya ODR)",mid,36,sw-20,10);});
+ d.signatories.forEach((s,i)=>{const x=(W-730)/2+sw*i,mid=x+sw/2;center(s.name,mid,88,sw-20,18,italic);line(x+12,82,x+sw-12);center(s.name,mid,65,sw-20,12,bold);center(s.title,mid,50,sw-20,11);center("(Samanjasya ODR)",mid,36,sw-20,10);});
+ center("Typeset authorization names; not handwritten or digital signatures.",W/2,23,730,7,regular);
  if(d.preview){p.drawText("DRAFT - NOT ISSUED",{x:215,y:211,size:32,font:bold,color:rgb(.65,.12,.12),opacity:.25});}
  doc.setTitle("Certificate of Empanelment");doc.setAuthor("Samanjasya ODR");
  return doc.save();

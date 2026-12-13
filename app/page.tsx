@@ -238,46 +238,6 @@ export default function SamanjasyaEmpanelmentUI() {
 
             <div className="relative max-w-7xl mx-auto px-6 py-16">
 
-              {/* LEFT LOGO */}
-
-              <div className="hidden xl:block absolute left-4 top-1/2 -translate-y-1/2">
-
-                <div className="bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20 shadow-lg">
-
-                  <img
-
-                    src="/Samanjasya%20-%20Final%20Logo.png"
-
-                    alt="Samanjasya ODR"
-
-                    className="h-16 md:h-20 lg:h-24 object-contain"
-
-                  />
-
-                </div>
-
-              </div>
-
-              {/* RIGHT LOGO */}
-
-              <div className="hidden xl:block absolute right-4 top-1/2 -translate-y-1/2">
-
-                <div className="bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20 shadow-lg">
-
-                  <img
-
-                    src="/NLUD-Foundation-Logo.jpg"
-
-                    alt="NLU Foundation"
-
-                    className="h-16 md:h-20 lg:h-24 object-contain"
-
-                  />
-
-                </div>
-
-              </div>
-
               {/* CENTER CONTENT */}
 
               <div className="text-center max-w-3xl mx-auto">
