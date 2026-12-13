@@ -89,7 +89,7 @@ async function main(){
  await writeFile(join(root,b.id,"unexpected.txt"),"synthetic");
  assert.deepEqual(await purge(admin,[a.reference,b.reference,recent.reference]),{deleted:3,storagePending:1});
  for(const f of [a,b,recent]){
-  for(const table of ["institutional_certificates","official_assessment_attempts","application_assessment_records","application_training_records","application_eligibility_reviews","application_scrutiny","applicant_observations","applicant_access_resets","applicant_recovery_factors","applicant_tracking","application_revisions","institutional_authorities","institutional_decisions","application_documents","application_acceptances","application_audit","submission_requests"]){
+  for(const table of ["institutional_certificate_history","institutional_certificates","official_assessment_attempts","application_assessment_records","application_training_records","application_eligibility_reviews","application_scrutiny","applicant_observations","applicant_access_resets","applicant_recovery_factors","applicant_tracking","application_revisions","institutional_authorities","institutional_decisions","application_documents","application_acceptances","application_audit","submission_requests"]){
    const [rows]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) n FROM "+table+" WHERE application_id=?",[f.id]);assert.equal(Number(rows[0].n),0,table);
   }
   for(const [table,column,value] of [["applications","id",f.id],["applicant_drafts","application_reference",f.reference],["document_verifications","document_id",f.document.id]]){

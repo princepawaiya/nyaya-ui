@@ -12,7 +12,7 @@ const validate=(session:VerifiedSession,reference:string)=>{
 };
 export async function certificateAction(session:VerifiedSession,reference:string,input:Record<string,unknown>){
  const actor=validate(session,reference);
- if(input.action!=="issue"&&input.action!=="revoke"&&input.action!=="preview")throw Error("Invalid action");
+ if(input.action!=="issue"&&input.action!=="revoke"&&input.action!=="preview"&&input.action!=="reissue")throw Error("Invalid action");
  const c=await getPool().getConnection();
  try{
  await c.beginTransaction();
@@ -20,8 +20,11 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const [decisions]=await c.execute<RowDataPacket[]>("SELECT id,officer_id,outcome,panel,panel_number,authority_reference,DATE_FORMAT(starts_on,'%Y-%m-%d') AS start_date,DATE_FORMAT(ends_on,'%Y-%m-%d') AS end_date FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);const d=decisions[0];
  if(!d||d.outcome!=="approved")throw Error("Approved decision required");
  const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
- if(input.action==="issue"||input.action==="preview"){
- if(certs.length)throw Error("Certificate already recorded");
+ if(input.action==="issue"||input.action==="preview"||input.action==="reissue"){
+ const previous=certs[0],reissue=input.action==="reissue";
+ if(input.action==="issue"&&previous||input.action==="preview"&&previous&&!previous.revoked_at||reissue&&(!previous||!previous.revoked_at))throw Error("Invalid certificate state");
+ const reason=input.reason;
+ if(reissue&&(typeof reason!=="string"||!reason.trim()||reason.length>1000||input.previousCertificate!==previous.certificate_number))throw Error("Reissuance reason and current revoked certificate required");
  const signatories=validateSignatories(input.signatories);
  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
  if(today<d.start_date||today>d.end_date)throw Error("Tenure inactive");
@@ -31,6 +34,11 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const id=randomUUID();
  const pdf=Buffer.from(await renderEmpanelmentCertificate({name,panel:String(d.panel),panelNumber:String(d.panel_number),certificateNumber:input.action==="preview"?"NOT ISSUED":id,preview:input.action==="preview",startDate:d.start_date,endDate:d.end_date,signatories}));
  if(input.action==="preview"){await c.rollback();return pdf;}
+ if(reissue){
+ const [history]=await c.execute<import("mysql2").ResultSetHeader>("INSERT INTO institutional_certificate_history(certificate_number,application_id,decision_id,issuer_id,pdf,signatories,issued_at,revoked_at,revocation_reason,replacement_number,reissued_by,reissue_reason) SELECT certificate_number,application_id,decision_id,issuer_id,pdf,signatories,issued_at,revoked_at,revocation_reason,?,?,? FROM institutional_certificates WHERE application_id=? AND certificate_number=? AND revoked_at IS NOT NULL",[id,actor,String(reason).trim(),app.id,previous.certificate_number]);
+ if(history.affectedRows!==1)throw Error("History preservation failed");
+ await c.execute("DELETE FROM institutional_certificates WHERE application_id=? AND certificate_number=? AND revoked_at IS NOT NULL",[app.id,previous.certificate_number]);
+ }
  await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf,signatories) VALUES(?,?,?,?,?,?)",[app.id,d.id,actor,id,pdf,JSON.stringify(signatories)]);
  }else{
  const reason=input.reason;if(typeof reason!=="string"||!reason.trim()||reason.length>1000||!certs.length||certs[0].revoked_at)throw Error("Invalid revocation");

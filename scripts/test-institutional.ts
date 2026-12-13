@@ -24,7 +24,7 @@ async function main(){
    "CREATE TABLE application_acceptances(application_id CHAR(36) PRIMARY KEY,rules_version VARCHAR(100) NOT NULL)",
    "CREATE TABLE application_audit(id BIGINT AUTO_INCREMENT PRIMARY KEY,application_id CHAR(36) NOT NULL,actor_id VARCHAR(64) NOT NULL,event_type VARCHAR(100) NOT NULL)"
   ])await pool.query(sql);
-  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql","017_final_approval_mariadb.sql","019_certificate_signatories_mariadb.sql"]){
+  for(const file of ["006_scrutiny_mariadb.sql","007_eligibility_assessment_training_mariadb.sql","008_institutional_decisions_mariadb.sql","016_official_assessment_mariadb.sql","017_final_approval_mariadb.sql","019_certificate_signatories_mariadb.sql","021_certificate_reissuance_mariadb.sql"]){
    const sql=(await readFile("db/"+file,"utf8")).replace(/^--.*$/gm,"");
    for(const statement of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(statement);
   }
@@ -69,6 +69,15 @@ async function main(){
   assert.equal(records.length,1);assert.equal(records[0].reference,reference);assert.match(records[0].panel_number,/^SAM-P-/);assert.ok(records[0].certificate_number);
   await certificateAction(registrar,reference,{action:"revoke",reason:"Synthetic revocation"});
   await assert.rejects(downloadCertificate(registrar,reference));
+  const signatories=[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}];
+  const previousCertificate=String(records[0].certificate_number);
+  await assert.rejects(certificateAction(registrar,reference,{action:"reissue",signatories,previousCertificate,reason:""}));
+  await assert.rejects(certificateAction(committee,reference,{action:"reissue",signatories,previousCertificate,reason:"Correction"}));
+  const replacementPreview=await certificateAction(registrar,reference,{action:"preview",signatories});assert.ok(replacementPreview);
+  await certificateAction(registrar,reference,{action:"reissue",signatories,previousCertificate,reason:"Correction"});
+  await assert.rejects(certificateAction(registrar,reference,{action:"reissue",signatories,previousCertificate,reason:"Duplicate"}));
+  const [archive]=await pool.execute<RowDataPacket[]>("SELECT certificate_number,replacement_number,pdf FROM institutional_certificate_history WHERE application_id=?",[app]);assert.equal(archive.length,1);assert.equal(archive[0].certificate_number,previousCertificate);assert.notEqual(archive[0].replacement_number,previousCertificate);assert.deepEqual(Buffer.from(archive[0].pdf),Buffer.from(pdf));
+  assert.ok(await downloadCertificate(registrar,reference));
   console.log("PASS: institutional prerequisites, assigned review, role separation, final decision locking, certificate linkage, duplicate prevention and revocation.");
  }finally{await pool.end();}
 }
