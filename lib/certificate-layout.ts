@@ -39,11 +39,11 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  const expiry=new Date(d.endDate+"T00:00:00Z");
  const date=expiry.toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"})+", "+expiry.getUTCFullYear();
  const boxes=[["EMPANELMENT NO.",d.empanelmentNo??"Legacy record"],["VALID UP TO",date]];
- const widths=[140,155],gap=16,left=(W-widths.reduce((x,y)=>x+y,0)-gap)/2;
+ const widths=[140,155],gap=110,left=(W-widths.reduce((x,y)=>x+y,0)-gap)/2;
  boxes.forEach((b,i)=>{const bw=widths[i],x=left+widths.slice(0,i).reduce((a,b)=>a+b,0)+i*gap;p.drawRectangle({x,y:154,width:bw,height:40,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:179,width:bw,height:15,color:pale});center(b[0],x+bw/2,183,bw-8,10,bold);center(b[1],x+bw/2,163,bw-8,13,i===0?bold:regular);});
  // Approved institutional seal artwork, not a cryptographic signature.
  const seal=await doc.embedPng(await readFile(join(assets,"Samanjasya-ODR-Seal.png")));
- img(seal,W/2,100,50,50);
+ img(seal,W/2,96,82,82);
  const sw=730/d.signatories.length;
  d.signatories.forEach((s,i)=>{const x=(W-730)/2+sw*i,mid=x+sw/2;center(s.name,mid,88,sw-20,18,italic);line(x+12,82,x+sw-12);center(s.name,mid,65,sw-20,12,bold);center(s.title,mid,50,sw-20,11);center("(Samanjasya ODR)",mid,36,sw-20,10);});
  center("Typeset authorization names; not handwritten or digital signatures.",W/2,23,730,7,regular);
