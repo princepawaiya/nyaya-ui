@@ -8,7 +8,8 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  const navy=rgb(.025,.13,.23),gold=rgb(.72,.48,.08),ivory=rgb(.99,.98,.95),pale=rgb(.97,.90,.74);
  const regular=await doc.embedFont(StandardFonts.TimesRoman),bold=await doc.embedFont(StandardFonts.TimesRomanBold),italic=await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
  const center=(s:string,x:number,y:number,max:number,size:number,font:PDFFont=regular,color=navy)=>{
-  while(size>7&&font.widthOfTextAtSize(s,size)>max)size-=.25;
+  const minimum=Math.min(size,4);
+  while(size>minimum&&font.widthOfTextAtSize(s,size)>max)size=Math.max(minimum,size-.25);
   if(font.widthOfTextAtSize(s,size)>max)throw Error("Certificate text exceeds layout");
   p.drawText(s,{x:x-font.widthOfTextAtSize(s,size)/2,y,size,font,color});
  };
@@ -43,7 +44,7 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  const sealX=W-49,sealY=310,sealR=24;
  p.drawCircle({x:sealX,y:sealY,size:sealR,borderColor:gold,borderWidth:1.5,color:ivory});
  p.drawCircle({x:sealX,y:sealY,size:sealR-4,borderColor:navy,borderWidth:.6});
- center("SAMANJASYA",sealX,sealY+5,37,6,bold);
+ center("SAMANJASYA",sealX,sealY+5,36,5,bold);
  center("ODR",sealX,sealY-5,35,10,bold);
  center("SEAL",sealX,sealY-14,30,5,bold);
  const sw=730/d.signatories.length;

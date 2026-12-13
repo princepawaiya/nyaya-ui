@@ -24,7 +24,13 @@ export async function POST(req:NextRequest){
  const pdf=await certificateAction(session,body.reference,body.input);
  if(body.input.action==="preview"&&pdf)return new NextResponse(Buffer.from(pdf),{headers:{...headers,"Content-Type":"application/pdf","Content-Disposition":"inline; filename=certificate-preview.pdf","X-Content-Type-Options":"nosniff"}});
  return reply(201);
- }catch{return reply(422);}
+ }catch(error){
+ const messages:Record<string,string>={"Invalid certificate state":"A certificate already exists or its current state does not permit this action.","Approved decision required":"Record final approval before previewing or issuing a certificate.","Tenure inactive":"The approved tenure is not currently active.","Select two to four signatories":"Select two to four signing authorities.","Invalid signatory":"Check each signing authority name and designation.","Duplicate signatory":"Signing authority names must be distinct.","Certificate text exceeds layout":"Certificate text exceeds the available space.","Applicant name unavailable":"Applicant name is missing or too long.","Unavailable":"The certificate service or application is unavailable."};
+ const key=error instanceof Error?error.message:"";
+ const message=Object.prototype.hasOwnProperty.call(messages,key)?messages[key]:"Certificate generation failed. Check the server runtime log.";
+ if(!Object.prototype.hasOwnProperty.call(messages,key))console.error("Certificate action failed",{code:(error as {code?:string})?.code??"unknown"});
+ return NextResponse.json({ok:false,message},{status:422,headers});
+ }
 }
 export async function GET(req:NextRequest){
  const session=await sessionFor(req);
