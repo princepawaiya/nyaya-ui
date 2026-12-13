@@ -17,5 +17,11 @@ export async function POST(req:NextRequest){
  if(!body||typeof body.reference!=="string"||!body.input||typeof body.input!=="object"||Array.isArray(body.input))return reply(400);
  await recordInstitutionalDecision(session,body.reference,body.input);
  return reply(201);
- }catch{return reply(422);}
+ }catch(error){
+ const allowed:Record<string,string>={"Authority role mismatch":"Selected authority does not match your assigned role.","Official assessment workflow locked":"An official assessment attempt is still authorized or in progress. Complete or revoke it before recording the decision.","Prerequisites incomplete":"Eligibility, assessment or training prerequisites are incomplete.","Final decision already exists":"A final decision already exists. Refresh the record before retrying.","Invalid decision selection":"Check the selected decision reason, conflict declaration and authority.","Resolution reference required":"Enter the governing authority resolution reference.","Invalid panel":"Select a valid approved panel.","Approver identity unavailable":"Your administrator display name is missing.","Unavailable":"The application or institutional recording service is unavailable.","Invalid field":"A required decision field is missing or invalid.","Access denied":"Your session is not authorized to record decisions."};
+ const key=error instanceof Error?error.message:"";
+ const message=Object.prototype.hasOwnProperty.call(allowed,key)?allowed[key]:"The decision could not be saved. Check the server runtime log before retrying.";
+ if(!Object.prototype.hasOwnProperty.call(allowed,key))console.error("Institutional decision write failed",{code:(error as {code?:string})?.code??"unknown"});
+ return NextResponse.json({ok:false,message},{status:422,headers:{"Cache-Control":"no-store"}});
+ }
 }

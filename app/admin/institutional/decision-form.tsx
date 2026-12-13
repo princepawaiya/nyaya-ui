@@ -11,7 +11,7 @@ export default function DecisionForm({reference,canDecide,canIssue,ready,finalOu
  const [basis,setBasis]=useState(""),[signers,setSigners]=useState<Signatory[]>([{name:"",title:""},{name:"",title:""}]);
  async function send(url:string,input:Record<string,unknown>){
   if(busy)return;setBusy(true);setMessage("");
-  try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference,input})});if(!r.ok)throw Error();setMessage("Recorded successfully.");router.refresh();}catch{setMessage("Unable to confirm action. Review authority, prerequisites and existing records before retrying.");}finally{setBusy(false);}
+  try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference,input})});if(!r.ok){const data=await r.json().catch(()=>null);setMessage(typeof data?.message==="string"?data.message:"Unable to confirm action. Review authority, prerequisites and existing records before retrying.");return;}setMessage("Recorded successfully.");router.refresh();}catch{setMessage("Unable to confirm action. Review authority, prerequisites and existing records before retrying.");}finally{setBusy(false);}
  }
  async function preview(){
   if(busy)return;

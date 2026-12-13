@@ -10,7 +10,7 @@ const required=(v:unknown,n:number)=>{if(typeof v!=="string"||!v.trim()||v.lengt
 export async function recordInstitutionalDecision(session:VerifiedSession,reference:string,input:Record<string,unknown>){
  if(process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED!=="true"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference))throw Error("Unavailable");
  const actor=requirePermission(session,"decisions.record");
- const role=session.roles.includes("registrar")?"registrar":session.roles.includes("super_admin")?"super_admin":null;
+ const role=input.authorityBasis==="Super Admin authorization"&&session.roles.includes("super_admin")?"super_admin":input.authorityBasis==="Registrar authorization"&&session.roles.includes("registrar")?"registrar":session.roles.includes("registrar")?"registrar":session.roles.includes("super_admin")?"super_admin":null;
  if(!role)throw Error("Final approval authority required");
  const structured=structuredDecision(input,role);
  const outcome=required(input.outcome,20),reasons=required(structured.reasons,4000),conflict=required(input.conflictDeclaration,1000),quorum=required(structured.quorumReference,255);
