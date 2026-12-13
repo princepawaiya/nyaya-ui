@@ -1,6 +1,6 @@
 import {createHash,randomBytes,scrypt,timingSafeEqual} from "node:crypto";
-export const referenceValid=(s:string)=>/^SAM-[0-9]{4}-[0-9A-F-]{36}$/.test(s);
-export const codeValid=(s:string)=>/^[A-Za-z0-9_-]{43}$/.test(s);
+export const referenceValid=(s:string)=>/^SAM-[0-9]{4}-(?:[0-9A-F-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/.test(s);
+export const codeValid=(s:string)=>/^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(s);
 export const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
 export const same=(a:string,b:string)=>timingSafeEqual(Buffer.from(digest(a),"hex"),Buffer.from(digest(b),"hex"));
 export const phone=(s:string)=>s.replace(/[ ()-]/g,"");

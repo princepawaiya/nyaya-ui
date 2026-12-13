@@ -14,7 +14,7 @@ export async function POST(req:Request){
  const reader=req.body?.getReader();if(!reader)return reply({message:"Missing body"},400);
  let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16000){await reader.cancel();return reply({message:"Request too large"},413);}chunks.push(value);}
  b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
- if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(b.reference.trim())||!/^[A-Za-z0-9_-]{43}$/.test(b.code.trim())||!["status","start","save","submit"].includes(b.action))throw Error();
+ if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(b.reference.trim())||!/^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(b.code.trim())||!["status","start","save","submit"].includes(b.action))throw Error();
  }catch{return reply({message:"Invalid request"},400);}
  const c=await getPool().getConnection().catch(()=>null);if(!c)return reply({message:"Assessment unavailable"},503);
  try{

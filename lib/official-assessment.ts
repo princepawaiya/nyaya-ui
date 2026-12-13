@@ -6,7 +6,7 @@ import type {RowDataPacket} from "mysql2";
 
 export async function authorizeOfficialAssessment(session:VerifiedSession,reference:string,reattemptReason?:string,previousAttemptId?:string){
  if(process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||process.env.SAMANJASYA_QUESTION_BANK_ENABLED!=="true"||!session.active||!session.mfaVerified||session.expiresAt<=Date.now()||!session.roles.includes("registrar"))throw Error("Official assessment unavailable");
- if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))throw Error("Invalid reference");
+ if(!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference))throw Error("Invalid reference");
  const c=await getPool().getConnection();
  try{
  await c.beginTransaction();

@@ -11,7 +11,7 @@ export async function POST(req:NextRequest){
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);if(!session)return reply({ok:false},403);
  try{const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
- if(typeof b.reference!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(b.reference)||b.identityVerified!==true||typeof b.reason!=="string"||!b.reason.trim()||b.reason.length>500)return reply({ok:false},400);
+ if(typeof b.reference!=="string"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(b.reference)||b.identityVerified!==true||typeof b.reason!=="string"||!b.reason.trim()||b.reason.length>500)return reply({ok:false},400);
  const c=await getPool().getConnection();try{await c.beginTransaction();
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[b.reference.toUpperCase()]);if(!apps.length){await c.rollback();return reply({ok:false},404);}
  const [roles]=await c.execute<RowDataPacket[]>("SELECT r.role FROM admin_accounts a JOIN admin_roles r ON r.account_id=a.id WHERE a.id=? AND a.active=1 FOR UPDATE",[session.userId]);

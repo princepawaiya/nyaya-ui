@@ -24,7 +24,7 @@ export async function POST(req:Request){
  const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
  const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
- if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(b.reference.trim())||!/^[A-Za-z0-9_-]{43}$/.test(b.code.trim()))return reply({ok:false},400);
+ if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(b.reference.trim())||!/^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(b.code.trim()))return reply({ok:false},400);
  const [rows]=await getPool().execute<RowDataPacket[]>("SELECT t.access_hash,a.id AS application_id FROM applicant_tracking t JOIN applications a ON a.id=t.application_id WHERE a.reference=?",[b.reference.trim().toUpperCase()]);
  const stored=String(rows[0]?.access_hash??"0".repeat(64)),actual=createHash("sha256").update(b.code.trim()).digest("hex");
  if(!/^[a-f0-9]{64}$/.test(stored)||!timingSafeEqual(Buffer.from(stored),Buffer.from(actual))||!rows.length)return reply({ok:false},404);
