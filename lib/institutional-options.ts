@@ -4,7 +4,7 @@ export const authorityBases=["Registrar authorization","Super Admin authorizatio
 export const signatoryTitles=["Registrar","Director","Chairperson","Vice-Chairperson","Founder","President","Secretary","Member, Governing Board","Authorized Signatory"] as const;
 export type Signatory={name:string;title:string};
 export function validateSignatories(value:unknown):Signatory[]{
- if(!Array.isArray(value)||value.length<1||value.length>4)throw Error("Select one to four signatories");
+ if(!Array.isArray(value)||value.length<2||value.length>4)throw Error("Select two to four signatories");
  const result=value.map(v=>{if(!v||typeof v.name!=="string"||!v.name.trim()||v.name.length>100||/[\r\n\x00-\x1f]/.test(v.name)||!signatoryTitles.some(t=>t===v.title))throw Error("Invalid signatory");return {name:v.name.trim(),title:v.title as string};});
  if(new Set(result.map(v=>v.name.toLowerCase())).size!==result.length)throw Error("Duplicate signatory");
  return result;

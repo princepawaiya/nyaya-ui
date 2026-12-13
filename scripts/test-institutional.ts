@@ -54,6 +54,7 @@ async function main(){
   await assert.rejects(recordReview(registrar,reference,eligibility));
   const [beforeIssue]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM institutional_certificates WHERE application_id=?",[app]);assert.equal(Number(beforeIssue[0].n),0);
   await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[]}));
+  await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"}]}));
   await certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]});
   await assert.rejects(certificateAction(registrar,reference,{action:"issue",signatories:[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}]}));
   const pdf=await downloadCertificate(registrar,reference);
