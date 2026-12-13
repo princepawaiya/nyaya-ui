@@ -34,10 +34,11 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  const role=d.panel==="Mediator"?"a Mediator":"an Arbitrator";
  center("has been empanelled with Samanjasya Arbitration, Mediation & ODR Council (Samanjasya ODR)",W/2,244,745,14);
  center("as "+role+", in accordance with its Empanelment Rules and applicable policies.",W/2,225,745,14);
- const date=(s:string)=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
- const boxes=[["CLASSIFICATION",d.panel],["PANEL NUMBER",d.panelNumber],["CERTIFICATE NUMBER",d.certificateNumber],["VALIDITY","From "+date(d.startDate),"to "+date(d.endDate)]];
- const bw=174,gap=10,left=(W-4*bw-3*gap)/2;
- boxes.forEach((b,i)=>{const x=left+i*(bw+gap);p.drawRectangle({x,y:132,width:bw,height:72,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:183,width:bw,height:21,color:pale});center(b[0],x+bw/2,189,bw-8,11,bold);const value=b[1];if(i===0&&value.length>25){const words=value.split(" ");let first="",second="";for(const word of words){if(!second&&(first+" "+word).trim().length<=25)first=(first+" "+word).trim();else second=(second+" "+word).trim();}center(first,x+bw/2,161,bw-10,13);center(second,x+bw/2,145,bw-10,13);}else{center(value,x+bw/2,b[2]?161:153,bw-8,i===2?9:12);if(b[2])center(b[2],x+bw/2,145,bw-8,12);}});
+ const expiry=new Date(d.endDate+"T00:00:00Z");
+ const date=expiry.toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"})+", "+expiry.getUTCFullYear();
+ const boxes=[["CLASSIFICATION",d.panel],["VALID UP TO",date]];
+ const bw=270,gap=20,left=(W-2*bw-gap)/2;
+ boxes.forEach((b,i)=>{const x=left+i*(bw+gap);p.drawRectangle({x,y:132,width:bw,height:72,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:183,width:bw,height:21,color:pale});center(b[0],x+bw/2,189,bw-8,12,bold);const value=b[1];if(i===0&&value.length>35){const words=value.split(" ");let first="",second="";for(const word of words){if(!second&&(first+" "+word).trim().length<=35)first=(first+" "+word).trim();else second=(second+" "+word).trim();}center(first,x+bw/2,161,bw-10,15);center(second,x+bw/2,145,bw-10,15);}else center(value,x+bw/2,153,bw-10,16);});
  // Decorative institutional seal, not a cryptographic signature.
  const sealX=W-49,sealY=310,sealR=24;
  p.drawCircle({x:sealX,y:sealY,size:sealR,borderColor:gold,borderWidth:1.5,color:ivory});
