@@ -8,13 +8,8 @@ function actorFor(s:VerifiedSession){
  if(process.env.SAMANJASYA_REJECTED_PURGE_ENABLED!=="true"||!s.roles.includes("super_admin"))throw Error("Unavailable");
  return requirePermission(s,"users.manage");
 }
-export function retentionDays(){
- const raw=process.env.SAMANJASYA_REJECTED_RETENTION_DAYS;
- if(!raw||!/^\d{1,4}$/.test(raw)||Number(raw)<1)throw Error("Retention policy not configured");
- return Number(raw);
-}
 export async function purgeRejected(session:VerifiedSession,references:string[],confirmation:unknown,retentionConfirmed:unknown,reason:unknown){
- const actor=actorFor(session),days=retentionDays();
+ const actor=actorFor(session);
  if(!Array.isArray(references)||!references.length||references.length>25||new Set(references).size!==references.length||references.some(r=>typeof r!=="string"||!referencePattern.test(r))||confirmation!=="PERMANENTLY DELETE"||retentionConfirmed!==true)throw Error("Invalid purge request");
  if(typeof reason!=="string"||!reason.trim()||reason.length>1000)throw Error("Deletion reason required");
  const ids:string[]=[],names=new Map<string,string>();
@@ -22,9 +17,7 @@ export async function purgeRejected(session:VerifiedSession,references:string[],
  try{
   await c.beginTransaction();
   for(const ref of [...references].sort()){
-   const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data,created_at<=TIMESTAMPADD(DAY,-?,UTC_TIMESTAMP(3)) AS old_enough FROM applications WHERE reference=? FOR UPDATE",[days,ref]);const id=apps[0]?.id;if(!id)throw Error("Application unavailable");
-   const [decisions]=await c.execute<RowDataPacket[]>("SELECT outcome,recorded_at<=TIMESTAMPADD(DAY,-?,UTC_TIMESTAMP(3)) AS old_enough FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",[days,id]);
-   if(!Number(decisions[0]?.old_enough??apps[0].old_enough))throw Error("Not eligible for deletion");
+   const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data FROM applications WHERE reference=? FOR UPDATE",[ref]);const id=apps[0]?.id;if(!id)throw Error("Application unavailable");
    const [guards]=await c.execute<RowDataPacket[]>("SELECT EXISTS(SELECT 1 FROM rejected_purge_holds WHERE application_id=?) AS held,EXISTS(SELECT 1 FROM official_assessment_attempts WHERE application_id=? AND state IN ('authorized','started')) AS active_exam,EXISTS(SELECT 1 FROM submission_requests WHERE application_id=? AND outcome<>'committed') AS pending_submission",[id,id,id]);
    if(Object.values(guards[0]).some(v=>Number(v)===1))throw Error("Protected record");
    const data=typeof apps[0].applicant_data==="string"?JSON.parse(apps[0].applicant_data):apps[0].applicant_data;

@@ -10,7 +10,8 @@ const loader=Module as unknown as {_load:(name:string,...args:unknown[])=>unknow
 const original=loader._load;loader._load=function(name:string,...args:unknown[]){return name==="server-only"?{}:original.call(this,name,...args);};
 async function main(){
  const root=await mkdtemp(join(tmpdir(),"sam-purge-ci-"));
- Object.assign(process.env,{DB_HOST:"127.0.0.1",DB_PORT:"33077",DB_USER:"sam_ci",DB_PASSWORD:"synthetic-only",DB_NAME:"sam_ci",SAMANJASYA_REJECTED_PURGE_ENABLED:"true",SAMANJASYA_REJECTED_RETENTION_DAYS:"1",SAMANJASYA_PRIVATE_STORAGE:root,SAMANJASYA_STORAGE_KEY:"ab".repeat(32),SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED:"true",SAMANJASYA_APPLICANT_TRACKING_ENABLED:"true",SAMANJASYA_PROGRESS_UPDATES_ENABLED:"true"});
+ Object.assign(process.env,{DB_HOST:"127.0.0.1",DB_PORT:"33077",DB_USER:"sam_ci",DB_PASSWORD:"synthetic-only",DB_NAME:"sam_ci",SAMANJASYA_REJECTED_PURGE_ENABLED:"true",SAMANJASYA_PRIVATE_STORAGE:root,SAMANJASYA_STORAGE_KEY:"ab".repeat(32),SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED:"true",SAMANJASYA_APPLICANT_TRACKING_ENABLED:"true",SAMANJASYA_PROGRESS_UPDATES_ENABLED:"true"});
+ delete process.env.SAMANJASYA_REJECTED_RETENTION_DAYS;
  const {getPool}=await import("../lib/mysql-pool");
  const {purgeRejected,finishRejectedPurge}=await import("../lib/rejected-purge");
  const {storeDocument,readDocument}=await import("../lib/private-document-storage");
@@ -72,7 +73,8 @@ async function main(){
  await assert.rejects(purge(admin,[a.reference],reason,"DELETE"));
  await assert.rejects(purge(admin,[a.reference],reason,confirmation,false));
  await assert.rejects(purge(admin,[a.reference,held.reference]));
- await assert.rejects(purge(admin,[recent.reference]));
+ // Freshly submitted records must remain intact until an explicit authorized purge.
+ assert.equal((await status(request(recent.reference))).status,200);
  await pool.execute("UPDATE official_assessment_attempts SET state='started' WHERE application_id=?",[b.id]);
  await assert.rejects(purge(admin,[b.reference]));
  await pool.execute("UPDATE official_assessment_attempts SET state='submitted' WHERE application_id=?",[b.id]);
@@ -85,8 +87,8 @@ async function main(){
  await access(join(root,a.id,a.document.id+".enc"));
  // Block storage cleanup without deleting database records twice.
  await writeFile(join(root,b.id,"unexpected.txt"),"synthetic");
- assert.deepEqual(await purge(admin,[a.reference,b.reference]),{deleted:2,storagePending:1});
- for(const f of [a,b]){
+ assert.deepEqual(await purge(admin,[a.reference,b.reference,recent.reference]),{deleted:3,storagePending:1});
+ for(const f of [a,b,recent]){
   for(const table of ["institutional_certificates","official_assessment_attempts","application_assessment_records","application_training_records","application_eligibility_reviews","application_scrutiny","applicant_observations","applicant_access_resets","applicant_recovery_factors","applicant_tracking","application_revisions","institutional_authorities","institutional_decisions","application_documents","application_acceptances","application_audit","submission_requests"]){
    const [rows]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) n FROM "+table+" WHERE application_id=?",[f.id]);assert.equal(Number(rows[0].n),0,table);
   }
@@ -103,11 +105,11 @@ async function main(){
  assert.deepEqual(await finishRejectedPurge(admin),{completed:1});
  await assert.rejects(access(join(root,b.id)));
  const [register]=await pool.query<RowDataPacket[]>("SELECT * FROM deleted_applicants ORDER BY applicant_name");
- assert.equal(register.length,2);assert.deepEqual(Object.keys(register[0]).sort(),["applicant_name","deleted_at","id","reason"]);
- assert.deepEqual(register.map(r=>r.applicant_name),["Approved Applicant","Pending Applicant"]);assert.ok(register.every(r=>r.reason===reason&&r.deleted_at instanceof Date));
+ assert.equal(register.length,3);assert.deepEqual(Object.keys(register[0]).sort(),["applicant_name","deleted_at","id","reason"]);
+ assert.deepEqual(register.map(r=>r.applicant_name),["Approved Applicant","Pending Applicant","Recent Applicant"]);assert.ok(register.every(r=>r.reason===reason&&r.deleted_at instanceof Date));
  const [jobs]=await pool.query<RowDataPacket[]>("SELECT COUNT(*) n FROM rejected_purge_jobs");assert.equal(Number(jobs[0].n),0);
- const [protectedRows]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) n FROM applications WHERE id IN (?,?)",[held.id,recent.id]);assert.equal(Number(protectedRows[0].n),2);
- console.log("PASS: exclusive MFA Super Admin purge, mandatory reason, retention/holds/active exam, atomic bulk rollback, approved PDF deletion, linked data removal, tracking and certificate denial, encrypted cleanup retry, minimal deletion register.");
+ const [protectedRows]=await pool.execute<RowDataPacket[]>("SELECT COUNT(*) n FROM applications WHERE id=?",[held.id]);assert.equal(Number(protectedRows[0].n),1);
+ console.log("PASS: exclusive MFA Super Admin purge, mandatory reason, no minimum age/holds/active exam, atomic bulk rollback, approved PDF deletion, linked data removal, tracking and certificate denial, encrypted cleanup retry, minimal deletion register.");
  }finally{await pool.end();await rm(root,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
