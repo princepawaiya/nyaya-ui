@@ -14,7 +14,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{reference:st
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"||r==="scrutiny_officer"))return deny();
  const {reference,documentId}=await params;
- if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId))return deny();
+ if(!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId))return deny();
  try{
  const c=await getPool().getConnection();
  try{

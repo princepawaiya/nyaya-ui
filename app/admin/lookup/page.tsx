@@ -19,7 +19,7 @@ export default async function Lookup({searchParams}:{searchParams:Promise<{refer
  const reference=typeof params.reference==="string"?params.reference.trim().toUpperCase().slice(0,64):"";
  const scrutiny=session.roles.includes("scrutiny_officer"),assessment=session.roles.includes("assessment_officer");
  let record:RowDataPacket|undefined,failed=false,docs:RowDataPacket[]=[],history:RowDataPacket[]=[],audit:RowDataPacket[]=[];
- if(/^SAM-[0-9]{4}-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(reference)){
+ if(/^SAM-[0-9]{4}-(?:[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}|[A-Z0-9]{1,24}-[0-9]{3,12})$/.test(reference)){
   try{
    const c=await getPool().getConnection();
    try{

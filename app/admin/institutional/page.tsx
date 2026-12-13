@@ -30,7 +30,7 @@ export default async function InstitutionalPage({searchParams}:{searchParams:Pro
  const args=[registrar?1:0,session.userId,status,status,q,q,q];
  const [counts]=await c.execute<RowDataPacket[]>("SELECT COUNT(*) AS n"+base,args);total=Number(counts[0].n);
  [queue]=await c.execute<RowDataPacket[]>("SELECT a.reference,a.applicant_data,a.created_at,d.outcome,d.recorded_at,cert.certificate_number,cert.revoked_at"+base+" ORDER BY a.created_at DESC,a.id DESC LIMIT 25 OFFSET ?",[...args,(page-1)*25]);
- if(/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference)){
+ if(/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference)){
  const [rows]=await c.execute<RowDataPacket[]>("SELECT a.id,a.reference,a.applicant_data,EXISTS(SELECT 1 FROM institutional_authorities x WHERE x.application_id=a.id AND x.account_id=? AND x.active=1) AS assigned,(SELECT outcome FROM application_eligibility_reviews WHERE application_id=a.id ORDER BY id DESC LIMIT 1) AS eligibility,(SELECT outcome FROM application_assessment_records WHERE application_id=a.id ORDER BY id DESC LIMIT 1) AS assessment,(SELECT recorded_at FROM application_assessment_records WHERE application_id=a.id ORDER BY id DESC LIMIT 1) AS assessment_at,(SELECT outcome FROM application_training_records WHERE application_id=a.id ORDER BY id DESC LIMIT 1) AS training,(SELECT DATE_FORMAT(completed_on,'%Y-%m-%d') FROM application_training_records WHERE application_id=a.id ORDER BY id DESC LIMIT 1) AS training_completed_on FROM applications a WHERE a.reference=? AND (?=1 OR EXISTS(SELECT 1 FROM institutional_authorities x WHERE x.application_id=a.id AND x.account_id=? AND x.active=1))",[session.userId,reference,registrar?1:0,session.userId]);
  record=rows[0];
  if(record){

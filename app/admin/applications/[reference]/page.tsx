@@ -20,7 +20,7 @@ export default async function Detail({params}:{params:Promise<{reference:string}
  const registrar=session.roles.includes("registrar");
  if(!registrar&&!session.roles.includes("super_admin"))return <main className="p-8">Access restricted.</main>;
  const {reference}=await params;
- if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))notFound();
+ if(!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference))notFound();
  const officialEnabled=process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED==="true";
  let officialState:string|undefined,officialAttemptId:string|undefined,officialAttemptNumber:number|undefined;
  let completedAttempts:Attempt[]=[];

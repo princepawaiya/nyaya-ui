@@ -11,7 +11,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{reference:s
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="scrutiny_officer"))return reply(403);
  const {reference,documentId}=await params;
- if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId)||!req.headers.get("content-type")?.startsWith("application/json"))return reply(400);
+ if(!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId)||!req.headers.get("content-type")?.startsWith("application/json"))return reply(400);
  try{
  const reader=req.body?.getReader();if(!reader)return reply(400);
  const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return reply(413);}chunks.push(value);}
