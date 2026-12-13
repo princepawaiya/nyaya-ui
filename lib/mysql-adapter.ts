@@ -19,6 +19,16 @@ export function mysqlDatabase(pool:MysqlPool):Database {
     await connection.query("SET time_zone = '+00:00'");
     await connection.beginTransaction();
     const result=await work({
+     async nextReferenceSerial(year) {
+      // Keep old numbering until the migration is installed; once installed, errors fail closed.
+      const [tables]=await connection.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='application_reference_sequences'") as [Array<{n:number|string}>,unknown];
+      if(Number(tables[0]?.n)!==1)return 0;
+      await connection.query("INSERT INTO application_reference_sequences(reference_year,last_serial) VALUES (?,0) ON DUPLICATE KEY UPDATE last_serial=last_serial",[year]);
+      await connection.query("UPDATE application_reference_sequences SET last_serial=last_serial+1 WHERE reference_year=?",[year]);
+      const [rows]=await connection.query("SELECT last_serial FROM application_reference_sequences WHERE reference_year=? FOR UPDATE",[year]) as [Array<{last_serial:number|string}>,unknown];
+      const n=Number(rows[0]?.last_serial);if(!Number.isSafeInteger(n)||n<1||n>999999999999)throw Error("Reference sequence exhausted");
+      return n;
+     },
      async query(sql,params) {
       const ordered:unknown[]=[];
       const translated=sql.replace(/\$(\d+)(?:::jsonb)?/g,(_,n:string)=>{

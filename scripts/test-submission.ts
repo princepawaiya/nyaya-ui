@@ -15,9 +15,10 @@ async function main(){
  process.env.SAMANJASYA_STORAGE_KEY=randomBytes(32).toString("hex");
  process.env.SAMANJASYA_SUBMISSIONS_ENABLED="true";
  const statements:{sql:string;params:unknown[]}[]=[];
+ let serial=0;
  const database:Database={async transaction(work){
   const pending:typeof statements=[];
-  const result=await work({async query(sql,params){pending.push({sql,params});return [];}});
+  const result=await work({async nextReferenceSerial(){return ++serial;},async query(sql,params){pending.push({sql,params});return [];}});
   statements.push(...pending);return result;
  }};
  const rules={version:"test-only",bytes:Buffer.from("Synthetic rules")};
@@ -48,7 +49,7 @@ async function main(){
   assert.equal(built.count,1);assert.deepEqual(Buffer.from(await (built.body.get("cv") as File).arrayBuffer()),fixture);
   const requestId=randomUUID();
   const first=await submitApplication({...base,scan},form(),requestId,presented);
-  assert(first.ok);assert.equal(first.documentCount,1);assert.match(first.reference,/^SAM-\d{4}-[0-9A-F-]{36}$/);
+  assert(first.ok);assert.equal(first.documentCount,1);assert.match(first.reference,/^SAM-\d{4}-SYNTHETIC-001$/);
   assert.equal(statements.length,5);
   const app=statements.find(x=>x.sql.startsWith("INSERT INTO applications"))!;
   const doc=statements.find(x=>x.sql.startsWith("INSERT INTO application_documents"))!;
@@ -56,7 +57,7 @@ async function main(){
   const audit=statements.find(x=>x.sql.startsWith("INSERT INTO application_audit"))!;
   assert.equal(app.params[1],first.reference);
   const tracking=statements.find(x=>x.sql.startsWith("INSERT INTO applicant_tracking"))!;
-  assert.equal(tracking.params[0],app.params[0]);assert.match(first.trackingCode,/^[A-Za-z0-9_-]{43}$/);assert.equal(tracking.params[1],digest(Buffer.from(first.trackingCode)));
+  assert.equal(tracking.params[0],app.params[0]);assert.match(first.trackingCode,/^[A-Za-z0-9]{12}$/);assert.equal(tracking.params[1],digest(Buffer.from(first.trackingCode)));
   for(const row of [doc,acceptance,audit])assert.equal(row.params[row===doc?1:0],app.params[0]);
   assert.equal(acceptance.params[5],presented.rulesSha256);
   assert.equal(acceptance.params[7],presented.privacySha256);
@@ -65,7 +66,7 @@ async function main(){
   await assert.rejects(submitApplication({...base,scan},form(),requestId,presented));
   assert.equal(statements.length,5);
   const second=await submitApplication({...base,scan},form(),randomUUID(),presented);
-  assert(second.ok);assert.notEqual(second.reference,first.reference);
+  assert(second.ok);assert.match(second.reference,/^SAM-\d{4}-SYNTHETIC-002$/);
   console.log("PASS: synthetic reference, persistence linkage, policy hashes, encrypted storage, duplicate rejection and scanner fail-closed checks.");
  }finally{await rm(root,{recursive:true,force:true});}
 }
