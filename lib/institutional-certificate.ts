@@ -1,5 +1,6 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
+import {empanelmentNumber} from "./empanelment-number";
 import {renderEmpanelmentCertificate} from "./certificate-layout";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
@@ -32,7 +33,7 @@ export async function certificateAction(session:VerifiedSession,reference:string
  const name=[data?.title,data?.firstName,data?.lastName].filter(v=>typeof v==="string").join(" ").trim();
  if(!name||name.length>200)throw Error("Applicant name unavailable");
  const id=randomUUID();
- const pdf=Buffer.from(await renderEmpanelmentCertificate({name,panel:String(d.panel),panelNumber:String(d.panel_number),certificateNumber:input.action==="preview"?"NOT ISSUED":id,preview:input.action==="preview",startDate:d.start_date,endDate:d.end_date,signatories}));
+ const pdf=Buffer.from(await renderEmpanelmentCertificate({name,empanelmentNo:empanelmentNumber(reference)??undefined,panel:String(d.panel),panelNumber:String(d.panel_number),certificateNumber:input.action==="preview"?"NOT ISSUED":id,preview:input.action==="preview",startDate:d.start_date,endDate:d.end_date,signatories}));
  if(input.action==="preview"){await c.rollback();return pdf;}
  if(reissue){
  const [history]=await c.execute<import("mysql2").ResultSetHeader>("INSERT INTO institutional_certificate_history(certificate_number,application_id,decision_id,issuer_id,pdf,signatories,issued_at,revoked_at,revocation_reason,replacement_number,reissued_by,reissue_reason) SELECT certificate_number,application_id,decision_id,issuer_id,pdf,signatories,issued_at,revoked_at,revocation_reason,?,?,? FROM institutional_certificates WHERE application_id=? AND certificate_number=? AND revoked_at IS NOT NULL",[id,actor,String(reason).trim(),app.id,previous.certificate_number]);

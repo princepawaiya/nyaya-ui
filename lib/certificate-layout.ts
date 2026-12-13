@@ -2,7 +2,7 @@ import {PDFDocument,StandardFonts,rgb,type PDFFont,type PDFImage} from "pdf-lib"
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import type {Signatory} from "./institutional-options";
-export type CertificateData={name:string;panel:string;panelNumber:string;certificateNumber:string;startDate:string;endDate:string;signatories:Signatory[];preview?:boolean};
+export type CertificateData={name:string;empanelmentNo?:string;panel:string;panelNumber:string;certificateNumber:string;startDate:string;endDate:string;signatories:Signatory[];preview?:boolean};
 export async function renderEmpanelmentCertificate(d:CertificateData){
  const doc=await PDFDocument.create(), W=841.89,H=595.28,p=doc.addPage([W,H]);
  const navy=rgb(.025,.13,.23),gold=rgb(.72,.48,.08),ivory=rgb(.99,.98,.95),pale=rgb(.97,.90,.74);
@@ -37,12 +37,12 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  center("as "+role+", in accordance with its Empanelment Rules and applicable policies.",W/2,225,745,14);
  const expiry=new Date(d.endDate+"T00:00:00Z");
  const date=expiry.toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"})+", "+expiry.getUTCFullYear();
- const boxes=[["CLASSIFICATION",d.panel],["VALID UP TO",date]];
- const bw=270,gap=20,left=(W-2*bw-gap)/2;
- boxes.forEach((b,i)=>{const x=left+i*(bw+gap);p.drawRectangle({x,y:132,width:bw,height:72,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:183,width:bw,height:21,color:pale});center(b[0],x+bw/2,189,bw-8,12,bold);const value=b[1];if(i===0&&value.length>35){const words=value.split(" ");let first="",second="";for(const word of words){if(!second&&(first+" "+word).trim().length<=35)first=(first+" "+word).trim();else second=(second+" "+word).trim();}center(first,x+bw/2,161,bw-10,15);center(second,x+bw/2,145,bw-10,15);}else center(value,x+bw/2,153,bw-10,16);});
+ const boxes=[["EMPANELMENT NO.",d.empanelmentNo??"Legacy record"],["CLASSIFICATION",d.panel],["VALID UP TO",date]];
+ const widths=[140,226,155],gap=12,left=(W-widths.reduce((x,y)=>x+y,0)-2*gap)/2;
+ boxes.forEach((b,i)=>{const bw=widths[i],x=left+widths.slice(0,i).reduce((a,b)=>a+b,0)+i*gap;p.drawRectangle({x,y:160,width:bw,height:46,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:190,width:bw,height:16,color:pale});center(b[0],x+bw/2,195,bw-8,10,bold);const value=b[1];if(i===1&&value.length>34){const words=value.split(" ");let first="",second="";for(const word of words){if(!second&&(first+" "+word).trim().length<=34)first=(first+" "+word).trim();else second=(second+" "+word).trim();}center(first,x+bw/2,178,bw-8,11);center(second,x+bw/2,165,bw-8,11);}else center(value,x+bw/2,173,bw-8,13,i===0?bold:regular);});
  // Approved institutional seal artwork, not a cryptographic signature.
  const seal=await doc.embedPng(await readFile(join(assets,"Samanjasya-ODR-Seal.png")));
- img(seal,W-71,270,90,90);
+ img(seal,W/2,92,62,62);
  const sw=730/d.signatories.length;
  d.signatories.forEach((s,i)=>{const x=(W-730)/2+sw*i,mid=x+sw/2;center(s.name,mid,88,sw-20,18,italic);line(x+12,82,x+sw-12);center(s.name,mid,65,sw-20,12,bold);center(s.title,mid,50,sw-20,11);center("(Samanjasya ODR)",mid,36,sw-20,10);});
  center("Typeset authorization names; not handwritten or digital signatures.",W/2,23,730,7,regular);
