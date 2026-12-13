@@ -40,13 +40,9 @@ export async function renderEmpanelmentCertificate(d:CertificateData){
  const boxes=[["CLASSIFICATION",d.panel],["VALID UP TO",date]];
  const bw=270,gap=20,left=(W-2*bw-gap)/2;
  boxes.forEach((b,i)=>{const x=left+i*(bw+gap);p.drawRectangle({x,y:132,width:bw,height:72,borderColor:gold,borderWidth:.8});p.drawRectangle({x,y:183,width:bw,height:21,color:pale});center(b[0],x+bw/2,189,bw-8,12,bold);const value=b[1];if(i===0&&value.length>35){const words=value.split(" ");let first="",second="";for(const word of words){if(!second&&(first+" "+word).trim().length<=35)first=(first+" "+word).trim();else second=(second+" "+word).trim();}center(first,x+bw/2,161,bw-10,15);center(second,x+bw/2,145,bw-10,15);}else center(value,x+bw/2,153,bw-10,16);});
- // Decorative institutional seal, not a cryptographic signature.
- const sealX=W-49,sealY=310,sealR=24;
- p.drawCircle({x:sealX,y:sealY,size:sealR,borderColor:gold,borderWidth:1.5,color:ivory});
- p.drawCircle({x:sealX,y:sealY,size:sealR-4,borderColor:navy,borderWidth:.6});
- center("SAMANJASYA",sealX,sealY+5,36,5,bold);
- center("ODR",sealX,sealY-5,35,10,bold);
- center("SEAL",sealX,sealY-14,30,5,bold);
+ // Approved institutional seal artwork, not a cryptographic signature.
+ const seal=await doc.embedPng(await readFile(join(assets,"Samanjasya-ODR-Seal.png")));
+ img(seal,W-71,270,90,90);
  const sw=730/d.signatories.length;
  d.signatories.forEach((s,i)=>{const x=(W-730)/2+sw*i,mid=x+sw/2;center(s.name,mid,88,sw-20,18,italic);line(x+12,82,x+sw-12);center(s.name,mid,65,sw-20,12,bold);center(s.title,mid,50,sw-20,11);center("(Samanjasya ODR)",mid,36,sw-20,10);});
  center("Typeset authorization names; not handwritten or digital signatures.",W/2,23,730,7,regular);
