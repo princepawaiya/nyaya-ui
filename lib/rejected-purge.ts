@@ -3,7 +3,7 @@ import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {purgeApplicationDocuments} from "./private-document-storage";
 import type {RowDataPacket} from "mysql2";
-const referencePattern=/^SAM-[0-9]{4}-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/;
+const referencePattern=/^SAM-[0-9]{4}-(?:[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}|[A-Z0-9]{1,24}-[0-9]{3,12})$/;
 function actorFor(s:VerifiedSession){
  if(process.env.SAMANJASYA_REJECTED_PURGE_ENABLED!=="true"||!s.roles.includes("super_admin"))throw Error("Unavailable");
  return requirePermission(s,"users.manage");

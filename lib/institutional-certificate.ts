@@ -7,7 +7,7 @@ import {validateSignatories} from "./institutional-options";
 import type {RowDataPacket} from "mysql2";
 
 const validate=(session:VerifiedSession,reference:string)=>{
- if(process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED!=="true"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))throw Error("Unavailable");
+ if(process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED!=="true"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference))throw Error("Unavailable");
  return requirePermission(session,"certificates.issue");
 };
 export async function certificateAction(session:VerifiedSession,reference:string,input:Record<string,unknown>){

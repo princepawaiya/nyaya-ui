@@ -8,7 +8,7 @@ type Review =
 const validText=(v:unknown,n:number)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
 export async function recordReview(session:VerifiedSession,reference:string,review:Review){
  if(process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||!session.active||!session.mfaVerified||session.expiresAt<=Date.now()||!session.roles.some(r=>r==="registrar"||r==="assessment_officer"))throw Error("Review recording unavailable");
- if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))throw Error("Invalid reference");
+ if(!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference))throw Error("Invalid reference");
  if(review.kind==="eligibility"&&!session.roles.includes("registrar"))throw Error("Registrar eligibility authority required");
  let sql:string,values:unknown[];
  switch(review.kind){

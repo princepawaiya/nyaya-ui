@@ -17,7 +17,7 @@ export async function POST(req:NextRequest){
  const [roles]=await c.execute<RowDataPacket[]>("SELECT r.role FROM admin_accounts a JOIN admin_roles r ON r.account_id=a.id WHERE a.id=? AND a.active=1 FOR UPDATE",[session.userId]);
  const privileged=roles.some(r=>["super_admin","registrar"].includes(r.role));
  if(!privileged){const [allowed]=await c.execute<RowDataPacket[]>("SELECT g.account_id FROM applicant_recovery_grants g JOIN institutional_authorities x ON x.account_id=g.account_id WHERE g.account_id=? AND x.application_id=? AND x.active=1 FOR UPDATE",[session.userId,apps[0].id]);if(!allowed.length||!roles.some(r=>["scrutiny_officer","assessment_officer","committee_member"].includes(r.role))){await c.rollback();return reply({ok:false},403);}}
- const code=randomBytes(32).toString("base64url");const hash=createHash("sha256").update(code).digest("hex");
+ const code=randomBytes(9).toString("base64url").replace(/[-_]/g,"A");const hash=createHash("sha256").update(code).digest("hex");
  await c.execute("INSERT INTO applicant_tracking(application_id,access_hash) VALUES(?,?) ON DUPLICATE KEY UPDATE access_hash=VALUES(access_hash)",[apps[0].id,hash]);
  await c.execute("DELETE FROM applicant_recovery_factors WHERE application_id=?",[apps[0].id]);
  await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'applicant_tracking_reset')",[apps[0].id,session.userId]);

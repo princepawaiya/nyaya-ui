@@ -8,7 +8,7 @@ import type {RowDataPacket} from "mysql2";
 export const panels=["Bulk Arbitrator","Arbitrator above 15 years professional experience","Arbitrator less than 15 years","Mediator"] as const;
 const required=(v:unknown,n:number)=>{if(typeof v!=="string"||!v.trim()||v.length>n)throw Error("Invalid field");return v.trim();};
 export async function recordInstitutionalDecision(session:VerifiedSession,reference:string,input:Record<string,unknown>){
- if(process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED!=="true"||!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference))throw Error("Unavailable");
+ if(process.env.SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED!=="true"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(reference))throw Error("Unavailable");
  const actor=requirePermission(session,"decisions.record");
  const role=session.roles.includes("registrar")?"registrar":session.roles.includes("super_admin")?"super_admin":null;
  if(!role)throw Error("Final approval authority required");
