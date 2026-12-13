@@ -12,14 +12,14 @@ const deny=()=>NextResponse.json({ok:false},{status:404,headers});
 export async function GET(req:NextRequest,{params}:{params:Promise<{reference:string;documentId:string}>}){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_DOCUMENT_DOWNLOAD_ENABLED!=="true")return deny();
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
- if(!session||!session.roles.some(r=>r==="registrar"||r==="scrutiny_officer"))return deny();
+ if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"||r==="scrutiny_officer"))return deny();
  const {reference,documentId}=await params;
  if(!/^SAM-[0-9]{4}-[0-9a-f-]{36}$/i.test(reference)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId))return deny();
  try{
  const c=await getPool().getConnection();
  try{
  await c.beginTransaction();
- const [rows]=await c.execute<RowDataPacket[]>("SELECT a.id AS application_id,d.id,d.sha256,d.byte_count,d.media_type,d.review_status FROM applications a JOIN application_documents d ON d.application_id=a.id WHERE a.reference=? AND d.id=? AND (?=1 OR EXISTS(SELECT 1 FROM institutional_authorities x WHERE x.application_id=a.id AND x.account_id=? AND x.active=1)) FOR UPDATE",[reference,documentId,session.roles.includes("registrar")?1:0,session.userId]);
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT a.id AS application_id,d.id,d.sha256,d.byte_count,d.media_type,d.review_status FROM applications a JOIN application_documents d ON d.application_id=a.id WHERE a.reference=? AND d.id=? AND (?=1 OR EXISTS(SELECT 1 FROM institutional_authorities x WHERE x.application_id=a.id AND x.account_id=? AND x.active=1)) FOR UPDATE",[reference,documentId,session.roles.some(r=>r==="registrar"||r==="super_admin")?1:0,session.userId]);
  const d=rows[0];
  // No manual verification or legacy unscanned status constitutes a clean scanner verdict.
  if(!d||d.review_status!=="scanned_clean"){await c.rollback();return deny();}
