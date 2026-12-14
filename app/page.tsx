@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 
 import {
 
+  CalendarDays,
   ArrowRight,
 
   CheckCircle2,
@@ -80,6 +81,21 @@ const Input = ({
       className="w-full p-3 border border-gray-200 rounded-lg"
     />
   );
+};
+
+// Keep the value empty until the applicant explicitly selects a date.
+// A native date input is retained for keyboard and assistive-technology access.
+const DateField = ({name,label,value,onChange}:{name:string;label:string;value?:string;onChange:(e:React.ChangeEvent<HTMLInputElement>)=>void}) => {
+  const ref=React.useRef<HTMLInputElement>(null);
+  const selected=typeof value==="string"?value:"";
+  return <div className="relative w-full">
+    <input ref={ref} id={name} name={name} type="date" aria-label={label} value={selected} onChange={onChange}
+      className={"w-full min-h-[46px] p-3 border border-gray-200 rounded-lg bg-white "+(!selected?"text-transparent focus:text-[#102b40]":"text-[#102b40]")}/>
+    {!selected&&<span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-sm text-slate-500 bg-white pr-2">{label}</span>}
+    <button type="button" aria-label={"Open calendar: "+label} className="absolute right-2 top-1/2 -translate-y-1/2 bg-white text-[#102b40] rounded p-2" onClick={()=>{const el=ref.current;if(!el)return;try{if(typeof el.showPicker==="function"){el.showPicker();return;}}catch{}el.focus();el.click();}}>
+      <CalendarDays size={18} aria-hidden="true"/>
+    </button>
+  </div>;
 };
 
 type SelectProps = {
@@ -522,7 +538,7 @@ export default function SamanjasyaEmpanelmentUI() {
                 onChange={(e) => handleChange("lastName", e.target.value)}
               />
 
-              <Input name="dob" type="date"
+              <DateField name="dob" label="Enter Date of Birth"
                 value={formData.dob}
                 onChange={(e) => handleChange("dob", e.target.value)}
               />
@@ -858,9 +874,9 @@ export default function SamanjasyaEmpanelmentUI() {
               </p>
 
               <label className="block text-sm font-medium">Declaration date (required) — select explicitly
-              <Input
+              <DateField
                 name="declarationDate"
-                type="date"
+                label="Select Declaration Date"
                 value={formData.declarationDate}
                 onChange={(e) => handleChange("declarationDate", e.target.value)}
               />{!formData.declarationDate&&<span className="text-amber-800">No date recorded yet.</span>}</label>
