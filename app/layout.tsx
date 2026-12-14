@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  icons: { icon: [{ url: "/Samanjasya%20-%20Final%20Logo.png", type: "image/png" }], apple: "/Samanjasya%20-%20Final%20Logo.png" },
+  icons: { icon: [{ url: "/samanjasya-favicon-v2.png", type: "image/png" }], shortcut: "/samanjasya-favicon-v2.png", apple: "/samanjasya-favicon-v2.png" },
   title: "Arbitrator Empanelment | Samanjasya ODR",
   description: "Arbitrator empanelment at Samanjasya Arbitration, Mediation & ODR Council, in collaboration with National Law University, Delhi and incubated under the aegis of NLU Delhi Foundation.",
   openGraph: {
