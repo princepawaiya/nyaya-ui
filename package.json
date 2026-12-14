@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run assessment:build && next build --webpack",
+    "build": "node scripts/build-favicon.mjs && npm run assessment:build && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test:unit": "tsc scripts/test-submission.ts scripts/test-private-storage.ts scripts/test-assessment-unit.ts --outDir .ci-tests --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .ci-tests/scripts/test-submission.js && node .ci-tests/scripts/test-private-storage.js && node .ci-tests/scripts/test-assessment-unit.js",

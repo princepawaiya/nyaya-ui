@@ -15,7 +15,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  icons: { icon: [{ url: "/samanjasya-favicon-v2.png", type: "image/png" }], shortcut: "/samanjasya-favicon-v2.png", apple: "/samanjasya-favicon-v2.png" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico?v=3", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
+      { url: "/favicon-16x16.png?v=3", type: "image/png", sizes: "16x16" },
+      { url: "/favicon-32x32.png?v=3", type: "image/png", sizes: "32x32" }
+    ],
+    shortcut: "/favicon.ico?v=3",
+    apple: [{ url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" }]
+  },
   title: "Arbitrator Empanelment | Samanjasya ODR",
   description: "Arbitrator empanelment at Samanjasya Arbitration, Mediation & ODR Council, in collaboration with National Law University, Delhi and incubated under the aegis of NLU Delhi Foundation.",
   openGraph: {
