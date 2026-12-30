@@ -27,7 +27,22 @@ async function run(){
       for (const src of ["/institutional/approval-of-rules.webp","/institutional/bhushan.webp","/institutional/sikri.webp","/institutional/bajpai.webp","/institutional/garg.webp"]) {
         const response=await context.request.get(base+src);assert(response.ok(),src);
       }
-      assert(await page.locator('img[alt="Samanjasya ODR"]').first().evaluate(img=>img.complete&&img.naturalWidth>0));
+      // WebKit can report a visible image before its network load/decode finishes.
+      // Wait for actual decoded pixels; a missing, invalid or broken logo still fails.
+      const partnerBanner=page.getByRole("banner",{name:"Institutional partners"});
+      for(const alt of ["NLU Delhi Foundation","Samanjasya ODR","National Law University, Delhi"]){
+        const logo=partnerBanner.getByRole("img",{name:alt,exact:true});
+        await verify(page,logo,"institutional logo "+alt);
+        const src=await logo.getAttribute("src");
+        assert(src&&src.startsWith("/"),"local original logo "+alt);
+        await page.waitForFunction(({alt})=>{
+          const img=Array.from(document.querySelectorAll('[role="banner"][aria-label="Institutional partners"] img')).find(el=>el.alt===alt);
+          return Boolean(img&&img.complete&&img.naturalWidth>0&&img.naturalHeight>0);
+        },{alt},{timeout:15000}).catch(async error=>{
+          const state=await logo.evaluate(img=>({src:img.getAttribute("src"),complete:img.complete,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight}));
+          throw new Error("Failed to load original logo "+alt+" at "+engine+" "+width+"px: "+JSON.stringify(state),{cause:error});
+        });
+      }
       await noOverflow(page,"home "+width);
       const mainNav=page.getByRole("navigation",{name:"Main navigation"});
       await mainNav.getByRole("link",{name:"Advisory Board",exact:true}).click();
