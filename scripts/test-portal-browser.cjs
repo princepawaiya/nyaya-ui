@@ -1,5 +1,7 @@
 /* Staging browser acceptance: synthetic, local server, no production calls. */
-const {chromium}=require("playwright");
+const engines=require("playwright");
+const engine=process.env.SAM_BROWSER_ENGINE||"chromium";
+if(!["chromium","webkit"].includes(engine))throw new Error("Unsupported browser engine");
 const assert=require("node:assert/strict");
 const base="http://127.0.0.1:3000";
 const origin="https://samanjasya-odr-empanelment.samanjasya.com";
@@ -10,10 +12,10 @@ async function noOverflow(page,label){
 }
 async function verify(page,locator,label){await locator.waitFor({state:"visible"});assert(await locator.isVisible(),label);}
 async function run(){
-  const browser=await chromium.launch({headless:true});
+  const browser=await engines[engine].launch({headless:true});
   try{
     for(const width of widths){
-      const context=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce",isMobile:width<500,hasTouch:width<500,deviceScaleFactor:width<500?2:1});
+      const context=await browser.newContext({viewport:{width,height:900},reducedMotion:[1024,320].includes(width)?"reduce":"no-preference",isMobile:width<500,hasTouch:width<500,deviceScaleFactor:width<500?2:1});
       const page=await context.newPage(),errors=[];
       // No external network requests are permitted in this browser acceptance.
       await context.route("**/*",route=>route.request().url().startsWith(base)?route.continue():route.abort());
@@ -85,7 +87,7 @@ async function run(){
       assert(await page.locator('input[name="q-0"]').nth(1).isChecked());
       await noOverflow(page,"practice "+width);
       assert.deepEqual(errors,[],"uncaught browser errors");
-      await context.close();console.log("PASS browser acceptance "+width+"px");
+      await context.close();console.log("PASS "+engine+" browser acceptance "+width+"px");
     }
     const response=await fetch(base+"/api/test/submit",{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify({answers:{"0":"Written"}})});
     assert(response.ok,"practice API local scoring");const result=await response.json();assert.equal(result.score,1);assert.equal(result.practiceOnly,true);assert.equal(result.certificateGenerated,false);
