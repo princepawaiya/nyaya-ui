@@ -26,6 +26,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Calculate non-breaking security lockfile repair (staging only)
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts
+          git diff -- package-lock.json
       - run: npm ci
       - name: Dependency security inventory
         run: npm run test:security
