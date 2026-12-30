@@ -204,11 +204,11 @@ if (resultData) {
       : "Practice assessment not passed";
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#fff7f5] px-6">
+    <div className="sam-portal min-h-screen flex flex-col items-center justify-center px-4 sm:px-6">
 
-      <div className="bg-white p-10 rounded-2xl shadow-xl text-center max-w-xl w-full">
+      <div className="bg-white p-5 sm:p-10 rounded-2xl shadow-xl text-center max-w-xl w-full">
 
-        <h1 className="text-3xl font-bold text-[#7a1f1f] mb-4">
+        <h1 className="text-3xl font-bold text-[#0F1E3D] mb-4">
           Test Result
         </h1>
 
@@ -249,7 +249,7 @@ if (resultData) {
 
                 </p>
 
-                <p className="text-[#7a1f1f] font-medium text-sm">
+                <p className="text-[#0F1E3D] font-medium text-sm">
 
                 Official assessment and further steps are subject to the approved institutional process.
 
@@ -259,7 +259,7 @@ if (resultData) {
 
                 onClick={() => router.push("/legal-framework")}
 
-                className="mt-3 px-5 py-2 border border-[#7a1f1f] text-[#7a1f1f] rounded-lg text-sm"
+                className="mt-3 px-5 py-2 border border-[#0F1E3D] text-[#0F1E3D] rounded-lg text-sm"
 
                 >
 
@@ -275,7 +275,7 @@ if (resultData) {
 
                 <button
           onClick={() => router.push("/")}
-          className="w-full px-6 py-3 border border-[#7a1f1f] text-[#7a1f1f] rounded-xl"
+          className="w-full px-6 py-3 border border-[#0F1E3D] text-[#0F1E3D] rounded-xl"
         >
           Back to Home
         </button>
@@ -287,11 +287,11 @@ if (resultData) {
 }
 
   return (
-    <div className="min-h-screen bg-[#fff7f5] px-6 py-10">
+    <div className="sam-portal min-h-screen px-4 sm:px-6 py-10">
 
       {/* HEADER */}
-      <div className="max-w-4xl mx-auto mb-6 flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-[#7a1f1f]">
+      <div className="max-w-4xl mx-auto mb-6 flex flex-wrap gap-4 justify-between items-center">
+        <h1 className="text-2xl font-bold text-[#0F1E3D]">
           Arbitrator Practice Assessment
         </h1>
 
@@ -310,7 +310,7 @@ if (resultData) {
 
             <div className="space-y-2">
               {q.options.map((opt, i) => (
-                <label key={i} className="flex items-center gap-2">
+                <label key={i} className="sam-answer flex items-center gap-2">
                   <input
                     type="radio"
                     name={`q-${index}`}
@@ -336,7 +336,7 @@ if (resultData) {
             if (confirmSubmit) handleSubmit();
           }}
           disabled={loading}
-          className="cursor-pointer disabled:opacity-50 px-8 py-3 bg-[#7a1f1f] text-white rounded-xl font-semibold shadow-lg"
+          className="cursor-pointer disabled:opacity-50 px-8 py-3 bg-[#0F1E3D] text-white rounded-xl font-semibold shadow-lg"
         >
           {loading?"Submitting…":"Submit Test"}
         </button>

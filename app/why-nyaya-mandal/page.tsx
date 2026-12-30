@@ -7,7 +7,7 @@ export default function WhySamanjasyaODR() {
   const router = useRouter();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#faf7ef] via-white to-[#f4ead5] text-[#102b40] font-sans">
+    <div className="sam-portal min-h-screen font-sans">
 
       {/* ✅ NAVBAR */}
       <Navbar />
@@ -17,13 +17,13 @@ export default function WhySamanjasyaODR() {
         {/* 🔙 BACK BUTTON */}
         <button
           onClick={() => router.back()}
-          className="mb-10 text-sm text-[#102b40] font-medium hover:underline"
+          className="mb-10 text-sm text-[#0F1E3D] font-medium hover:underline"
         >
           ← Back
         </button>
 
         {/* TITLE */}
-        <h1 className="text-4xl md:text-5xl font-bold text-[#102b40] mb-6">
+        <h1 className="text-4xl md:text-5xl font-bold text-[#0F1E3D] mb-6">
           Why Samanjasya ODR
         </h1>
 
@@ -45,7 +45,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 1 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Institutional Arbitration Framework
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -58,7 +58,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 2 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Technology-Driven ODR Infrastructure
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -70,7 +70,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 3 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Built for High-Volume & Digital Disputes
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -82,7 +82,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 4 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Access, Efficiency & Cost Reduction
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -94,7 +94,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 5 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Academic Collaboration & Institutional Credibility
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -106,7 +106,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 6 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Merit-Based Empanelment System
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -118,7 +118,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 7 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Structured Case Allocation & Oversight
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -130,7 +130,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 8 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Integrated Professional & Research Ecosystem
             </h2>
             <p className="mt-3 leading-relaxed">
@@ -142,7 +142,7 @@ export default function WhySamanjasyaODR() {
 
           {/* 9 */}
           <div>
-            <h2 className="text-xl font-semibold text-[#102b40]">
+            <h2 className="text-xl font-semibold text-[#0F1E3D]">
               Designed for Scale
             </h2>
             <p className="mt-3 leading-relaxed">

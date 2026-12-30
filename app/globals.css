@@ -24,3 +24,89 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Isolated Samanjasya public-portal redesign. Admin and official assessment remain unchanged. */
+.sam-portal{--sam-navy:#0F1E3D;--sam-deep:#0A1428;--sam-navy-soft:#1B2C52;--sam-gold:#C9A668;--sam-gold-deep:#A8853F;--sam-bg:#FBF8F1;--sam-cream:#F7F2E8;--sam-paper:#FEFCF7;--sam-ink:#1B2540;--sam-muted:#5E6480;--sam-line:#E6DFCF;background:var(--sam-bg);color:var(--sam-ink);color-scheme:light;overflow-wrap:anywhere}
+.sam-portal *, .sam-navbar * {box-sizing:border-box}
+.sam-portal :focus-visible,.sam-navbar :focus-visible{outline:3px solid #C9A668;outline-offset:3px}
+.sam-portal button:disabled{opacity:.5;cursor:not-allowed}
+.sam-portal input:not([type="checkbox"]):not([type="radio"]),.sam-portal select,.sam-portal textarea{max-width:100%;min-width:0;font-size:16px;color:var(--sam-ink);background:var(--sam-paper)}
+.sam-portal input[type="checkbox"],.sam-portal input[type="radio"]{accent-color:var(--sam-navy);flex:none}
+.sam-portal input[type="file"]{max-width:100%;min-width:0;white-space:normal}
+.sam-portal label,.sam-portal p,.sam-portal dd{min-width:0}
+.sam-navbar{background:#FEFCF7;color:#1B2540;border-bottom:1px solid #E6DFCF}
+.sam-navbar-list{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 20px}
+.sam-navbar-list a,.sam-navbar-list button{display:flex;align-items:center;padding:10px 4px;min-height:44px;font-size:14px;font-weight:600;border-bottom:3px solid transparent;text-align:center}
+.sam-navbar-list [aria-current="page"],.sam-navbar-list a:hover,.sam-navbar-list button:hover{color:#795A27;border-color:#C9A668}
+.sam-hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 20%,#26395E 0%,#1B2C52 45%,#0F1E3D 86%)}
+.sam-hero::before{content:"";z-index:-1;position:absolute;right:-110px;top:-135px;border-radius:50%;width:560px;height:560px;border:1px solid #C9A66833;box-shadow:0 0 0 31px #C9A6680E,0 0 0 76px #C9A6680B,0 0 0 127px #C9A66808;animation:sam-orbit 4s ease-out both}
+.sam-hero-inner{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(260px,.85fr);gap:36px;align-items:center}
+.sam-hero-content{min-width:0;text-align:left}
+.sam-hero-content h1{font-family:Georgia,serif;font-weight:400;letter-spacing:-.035em;line-height:1.1}
+.sam-hero-content .justify-center{justify-content:flex-start}
+.sam-hero-content a,.sam-hero-content button{min-height:44px}
+.sam-journey{padding:clamp(16px,3vw,26px);background:#1B2C52;border:1px solid #A8853F;border-radius:18px;min-width:0;box-shadow:0 18px 40px #0A142866;animation:sam-reveal .45s ease-out}
+.sam-journey h2{font-family:Georgia,serif;font-size:24px;color:#F7F2E8;margin-bottom:12px}
+.sam-journey-step{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #C9A66833}
+.sam-journey-step:last-child{border-bottom:0}
+.sam-journey-step span,.sam-step-list span{flex:none;display:grid;place-items:center;border:1px solid #C9A668;color:#F7F2E8;width:34px;height:34px;border-radius:50%;font-weight:600}
+.sam-public-section{max-width:1280px;margin:0 auto;padding:clamp(24px,5vw,60px) clamp(16px,4vw,30px);scroll-margin-top:12px}
+.sam-display-title{font-family:Georgia,serif;font-size:clamp(30px,4vw,44px);line-height:1.15;color:#0F1E3D;margin:0 0 24px;font-weight:400}
+.sam-pane{background:#FEFCF7;border:1px solid #E6DFCF;border-radius:16px;min-width:0;box-shadow:0 8px 26px #0F1E3D08}
+.sam-copy{padding:clamp(20px,4vw,36px);display:grid;gap:18px;font-size:16px;line-height:1.65}
+.sam-copy address{font-style:normal}
+.sam-text-link{color:#795A27;text-decoration:underline;text-underline-offset:3px;font-weight:600;display:inline-block}
+.sam-text-link:hover{color:#0F1E3D}
+.sam-muted{color:#5E6480;font-size:13px;line-height:1.5}
+.sam-action-row,.sam-guide-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sam-button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border:1px solid #C9A668;border-radius:10px;background:#FEFCF7;color:#0F1E3D;font-weight:600;padding:10px 15px}
+.sam-button-primary{background:#0F1E3D;color:white;border-color:#0F1E3D}
+.sam-button:not(:disabled):hover,.sam-board-card:hover{border-color:#C9A668;box-shadow:0 8px 25px #C9A66822}
+.sam-board-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.sam-board-expanded{grid-template-columns:minmax(0,1fr);max-width:960px;margin:auto}
+.sam-board-card{padding:clamp(14px,2.4vw,24px);transition:box-shadow .2s,border-color .2s;scroll-margin-top:16px}
+.sam-board-header{display:flex;gap:16px;align-items:start}
+.sam-board-header>div{min-width:0;display:grid;gap:8px}
+.sam-board-header h3{font-size:18px;line-height:1.3;color:#0F1E3D;font-weight:700}
+.sam-board-header p{font-size:14px;color:#5E6480;line-height:1.5}
+.sam-portrait{display:block;width:110px;height:135px;border-radius:10px;object-fit:cover;flex:none}
+.sam-profile-copy{display:grid;gap:12px;margin-top:18px;line-height:1.6}
+.sam-profile-copy h4,.sam-message h4{font-weight:700;color:#0F1E3D}
+.sam-message{border-top:1px solid #E6DFCF;padding-top:12px;display:grid;gap:10px}
+.sam-message summary,.sam-concierge summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0;color:#0F1E3D}
+.sam-message p{margin:10px 0}
+.sam-approval{padding:clamp(12px,2vw,20px);margin-top:24px;overflow:hidden}
+.sam-approval-image{display:block;width:100%;height:auto;object-fit:contain;border-radius:9px}
+.sam-approval-caption{padding:16px 3px 4px;display:grid;gap:8px;line-height:1.5}
+.sam-approval-caption h3{font-family:Georgia,serif;font-size:24px;color:#0F1E3D}
+.sam-concierge{padding:18px;display:grid;gap:8px;min-width:0;height:fit-content}
+.sam-concierge h3{font-family:Georgia,serif;font-size:22px;color:#0F1E3D}
+.sam-concierge details{border-top:1px solid #E6DFCF;font-size:14px}
+.sam-concierge details p{padding-bottom:12px;line-height:1.6}
+.sam-application-layout{display:grid;grid-template-columns:minmax(160px,200px) minmax(0,1fr) minmax(180px,235px);gap:16px;align-items:start;margin-bottom:22px}
+.sam-application-main{min-width:0}
+.sam-steps{padding:16px;scroll-margin-top:10px}
+.sam-step-summary{display:grid;gap:8px;margin-bottom:12px}
+.sam-step-summary button{text-align:left;font-size:13px;min-height:44px}
+.sam-steps progress{width:100%;height:8px;accent-color:#A8853F;display:block;margin-bottom:14px}
+.sam-step-list{display:grid;gap:6px}
+.sam-step-list button{display:flex;gap:8px;align-items:center;text-align:left;padding:8px;min-height:48px;border-radius:8px;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.sam-step-list button span{width:26px;height:26px;color:#0F1E3D;background:#F7F2E8}
+.sam-step-list .sam-step-current{background:#F7F2E8;font-weight:700}
+.sam-step-list .sam-step-current span{background:#0F1E3D;color:#FEFCF7}
+.sam-form-section[hidden]{display:none!important}
+.sam-form-section:not([hidden]){animation:sam-reveal .25s ease-out}
+.sam-form-section>.grid>*{min-width:0}
+.sam-guide-actions{justify-content:space-between}
+.sam-answer{min-height:44px;padding:8px;border:1px solid #E6DFCF;border-radius:9px}
+.sam-answer:has(input:checked){background:#F7F2E8;border-color:#A8853F}
+.sam-inset{width:calc(100% - 24px)}
+@keyframes sam-orbit{from{transform:translate(0,0) scale(1)}to{transform:translate(-25px,30px) scale(1.08)}}
+@keyframes sam-reveal{from{transform:translateY(7px);opacity:.75}to{transform:translateY(0);opacity:1}}
+@media(max-width:1023px){.sam-application-layout{grid-template-columns:minmax(145px,190px) minmax(0,1fr)}.sam-application-layout>.sam-concierge{grid-column:2}}
+@media(max-width:767px){.sam-hero-inner{grid-template-columns:minmax(0,1fr);gap:22px;padding:28px 16px}.sam-hero-content .justify-center{justify-content:flex-start}.sam-hero-content h1{font-size:clamp(34px,9vw,48px)}.sam-navbar-list{gap:0 12px;justify-content:flex-start}.sam-navbar-list a,.sam-navbar-list button{font-size:12px;min-height:44px}.sam-board-grid{grid-template-columns:minmax(0,1fr)}.sam-application-layout{grid-template-columns:minmax(0,1fr)}.sam-application-layout>.sam-concierge{grid-column:auto}.sam-step-list{grid-template-columns:repeat(2,minmax(0,1fr))}.sam-steps{padding:12px}.sam-form-section{padding:16px}.sam-portrait{width:86px;height:106px}.sam-hero-content .flex-wrap>button,.sam-hero-content .flex-wrap>a{flex:1 1 160px;text-align:center}.sam-application h2{font-size:30px}}
+@media(max-width:359px){.sam-step-list button{font-size:12px;padding:6px}.sam-board-header{gap:10px}.sam-portrait{width:72px;height:90px}.sam-board-header h3{font-size:16px}.sam-guide-actions>*{flex:1 1 100%}}
+@media(prefers-reduced-motion:reduce){.sam-portal *, .sam-portal *::before,.sam-portal *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.sam-form-section label:has(input[type="checkbox"]){min-height:44px;align-items:center}
+.sam-portal .flex-1{min-width:0}

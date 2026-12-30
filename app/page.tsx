@@ -31,6 +31,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import Navbar from "@/components/Navbar";
+import { AdvisoryBoard, ApplicationJourney, DigitalConcierge, RulesApprovalPhoto } from "@/components/InstitutionalSections";
 
 import { ReactNode, ElementType } from "react";
 
@@ -40,16 +41,17 @@ type SectionProps = {
   icon: ElementType;
   title: string;
   children: ReactNode;
+  active?: boolean;
 };
 
-const Section = ({ icon: Icon, title, children }: SectionProps) => {
+const Section = ({ icon: Icon, title, children, active = true }: SectionProps) => {
   return (
-    <div className="bg-white border rounded-2xl shadow-sm p-6 mb-8">
+    <div hidden={!active} className="sam-pane sam-form-section bg-white border rounded-2xl shadow-sm p-6 mb-8">
       <div className="flex items-center gap-3 mb-6">
-        <div className="h-10 w-10 rounded-full bg-[#f4ead5] flex items-center justify-center">
-          <Icon className="text-[#102b40]" size={20} />
+        <div className="h-10 w-10 rounded-full bg-[#F7F2E8] flex items-center justify-center">
+          <Icon className="text-[#0F1E3D]" size={20} />
         </div>
-        <h3 className="text-xl font-bold text-[#102b40]">{title}</h3>
+        <h3 className="text-xl font-bold text-[#0F1E3D]">{title}</h3>
       </div>
       {children}
     </div>
@@ -76,6 +78,7 @@ const Input = ({
       name={name}
       type={type}
       placeholder={placeholder}
+      aria-label={placeholder || name}
       value={value ?? ""}
       onChange={onChange}
       className="w-full p-3 border border-gray-200 rounded-lg"
@@ -90,9 +93,9 @@ const DateField = ({name,label,value,onChange}:{name:string;label:string;value?:
   const selected=typeof value==="string"?value:"";
   return <div className="relative w-full">
     <input ref={ref} id={name} name={name} type="date" aria-label={label} value={selected} onChange={onChange}
-      className={"w-full min-h-[46px] p-3 border border-gray-200 rounded-lg bg-white "+(!selected?"text-transparent focus:text-[#102b40]":"text-[#102b40]")}/>
+      className={"w-full min-h-[46px] p-3 border border-gray-200 rounded-lg bg-white "+(!selected?"text-transparent focus:text-[#0F1E3D]":"text-[#0F1E3D]")}/>
     {!selected&&<span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-sm text-slate-500 bg-white pr-2">{label}</span>}
-    <button type="button" aria-label={"Open calendar: "+label} className="absolute right-2 top-1/2 -translate-y-1/2 bg-white text-[#102b40] rounded p-2" onClick={()=>{const el=ref.current;if(!el)return;try{if(typeof el.showPicker==="function"){el.showPicker();return;}}catch{}el.focus();el.click();}}>
+    <button type="button" aria-label={"Open calendar: "+label} className="absolute right-2 top-1/2 -translate-y-1/2 bg-white text-[#0F1E3D] rounded p-2" onClick={()=>{const el=ref.current;if(!el)return;try{if(typeof el.showPicker==="function"){el.showPicker();return;}}catch{}el.focus();el.click();}}>
       <CalendarDays size={18} aria-hidden="true"/>
     </button>
   </div>;
@@ -113,6 +116,8 @@ type SelectProps = {
 const Select = ({ name, value, onChange, children }: SelectProps) => {
   return (
     <select
+      name={name}
+      aria-label={name?.replace(/([A-Z])/g, " $1")}
       value={value ?? ""}
       onChange={onChange}
       className="w-full p-3 border border-gray-200 rounded-lg bg-white"
@@ -125,6 +130,19 @@ const Select = ({ name, value, onChange, children }: SelectProps) => {
 export default function SamanjasyaEmpanelmentUI() {
 
   const [screen, setScreen] = useState("landing");
+  const [sectionStep,setSectionStep] = useState(0);
+  const [showAllSections,setShowAllSections] = useState(false);
+  const sectionTitles = ["Personal Details","Professional Information","Arbitration Experience","Areas of Expertise","Upload Documents","Declaration & Consent"];
+  function goToSection(index:number) {
+    setSectionStep(Math.max(0,Math.min(sectionTitles.length-1,index)));
+    setShowAllSections(false);
+    document.getElementById("application-navigation")?.scrollIntoView({block:"start",behavior:"instant"});
+  }
+  function navigateHome(hash?:string) {
+    setScreen("landing");
+    if(hash)requestAnimationFrame(()=>document.getElementById(hash)?.scrollIntoView({block:"start",behavior:"instant"}));
+    else window.scrollTo(0,0);
+  }
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
@@ -232,31 +250,31 @@ export default function SamanjasyaEmpanelmentUI() {
 
   return (
 
-    <div className="min-h-screen bg-gradient-to-br from-[#faf7ef] via-white to-[#f4ead5] text-[#102b40] font-sans">
+    <div className="sam-portal min-h-screen font-sans">
 
       {/* ✅ IAMC STYLE NAVBAR */}
 
-      <Navbar />
+      <Navbar onNavigateHome={navigateHome}/>
       {screen === "confirmation" && (
-        <section className="max-w-2xl mx-auto p-8 my-12 bg-white border rounded-2xl text-center">
-          <CheckCircle2 className="mx-auto mb-4 text-[#102b40]" size={48} />
+        <section className="sam-pane sam-inset max-w-2xl mx-auto p-8 my-12 bg-white border rounded-2xl text-center">
+          <CheckCircle2 className="mx-auto mb-4 text-[#0F1E3D]" size={48} />
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
           <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
           {receipt&&<button type="button" className="cursor-pointer underline mt-3" onClick={()=>{setTrackingReference(receipt.reference);setAccessCode(receipt.trackingCode);setStatusResult("");setStatusDetails(null);setScreen("status");}}>View Application Status</button>}{receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
-          <button className="mt-6 px-6 py-3 rounded-xl bg-[#102b40] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setRevision(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
+          <button className="mt-6 px-6 py-3 rounded-xl bg-[#0F1E3D] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setRevision(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
       {screen === "landing" && (
         <>
           {/* 🔥 Samanjasya ODR-LEVEL ANNOUNCEMENT BANNER */}
 
-          <section className="w-full bg-gradient-to-r from-[#102b40] to-[#23465c] text-white">
+          <section className="sam-hero text-white">
 
-            <div className="relative max-w-7xl mx-auto px-6 py-16">
+            <div className="sam-hero-inner relative max-w-7xl mx-auto px-6 py-16">
 
               {/* CENTER CONTENT */}
 
-              <div className="text-center max-w-3xl mx-auto">
+              <div className="sam-hero-content max-w-3xl">
 
                 <div className="flex flex-col md:flex-row items-center justify-center gap-3 text-xs md:text-sm uppercase tracking-widest mb-4 opacity-90">
 
@@ -314,7 +332,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                     onClick={() => { setRevision(null);setHasDraft(true); setScreen("apply"); }}
 
-                    className="px-6 py-3 bg-white text-[#102b40] font-semibold rounded-xl shadow-md hover:scale-105 transition"
+                    className="px-6 py-3 bg-white text-[#0F1E3D] font-semibold rounded-xl shadow-md hover:scale-105 transition"
 
                   >
 
@@ -366,12 +384,12 @@ export default function SamanjasyaEmpanelmentUI() {
                 </div>
                 <p className="mt-4 text-sm opacity-90">{submissionOpen?"Review the approved policies before submitting your application.":"Demonstration only. Live submissions are not yet available. Use fictional information only."}</p>
                 </div>
-
+                <ApplicationJourney/>
               </div>
 
           </section>
 
-          <section className="max-w-7xl mx-auto px-6 py-12">
+          <section id="institutional-rules" className="sam-public-section max-w-7xl mx-auto px-6 py-12">
             <h2 className="text-3xl font-bold mb-6">Institutional Rules &amp; Governance</h2>
             <div className="grid md:grid-cols-3 gap-5">
               {[
@@ -379,8 +397,8 @@ export default function SamanjasyaEmpanelmentUI() {
                 ["Arbitration, Mediation & ODR Rules, 2026", "/odr-rules-2026.pdf"],
                 ["Governance Council Rules, 2026", "/governance-council-rules-2026.pdf"],
               ].map(([title, url]) => (
-                <article key={url} className="bg-white border border-[#d9c49b] rounded-xl p-6">
-                  <FileText size={24} className="text-[#102b40] mb-4" />
+                <article key={url} className="bg-white border border-[#E6DFCF] rounded-xl p-6">
+                  <FileText size={24} className="text-[#0F1E3D] mb-4" />
                   <h3 className="font-bold mb-4">{title}</h3>
                   <div className="flex flex-wrap gap-4 text-sm font-semibold">
                     <a href={url} target="_blank" rel="noopener noreferrer" className="underline">View PDF</a>
@@ -389,13 +407,14 @@ export default function SamanjasyaEmpanelmentUI() {
                 </article>
               ))}
             </div>
+            <RulesApprovalPhoto/>
           </section>
 
           {/* HERO */}
           <section className="max-w-7xl mx-auto px-6 pt-20 pb-16 grid md:grid-cols-2 gap-12 items-center">
-            <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
+            <motion.div initial={false}>
 
-              <h2 className="text-5xl font-extrabold text-[#102b40]">
+              <h2 className="text-5xl font-extrabold text-[#0F1E3D]">
                 Empanelment of Arbitrators
               </h2>
 
@@ -410,7 +429,7 @@ export default function SamanjasyaEmpanelmentUI() {
               </p>
 
               <div className="mt-6 text-gray-700 max-w-xl">
-                <p className="font-semibold text-[#102b40] mb-2">
+                <p className="font-semibold text-[#0F1E3D] mb-2">
                   Empanelment Assessment Overview
                 </p>
 
@@ -423,17 +442,17 @@ export default function SamanjasyaEmpanelmentUI() {
                 </ul>
               </div>
 
-              <div className="mt-10 flex gap-4">
+              <div className="mt-10 flex flex-wrap gap-4">
                 <button
                   onClick={() => { setHasDraft(true); setScreen("apply"); }}
-                  className="px-6 py-3 bg-gradient-to-r from-[#102b40] to-[#36566a] text-white rounded-xl flex items-center gap-2"
+                  className="px-6 py-3 bg-gradient-to-r from-[#0F1E3D] to-[#1B2C52] text-white rounded-xl flex items-center gap-2"
                 >
                   Apply for Empanelment <ArrowRight size={16} />
                 </button>
 
                 <button
                   onClick={() => router.push("/legal-framework")}
-                  className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl"
+                  className="px-6 py-3 border border-[#0F1E3D] text-[#0F1E3D] rounded-xl"
                 >
                   View Framework
                 </button>
@@ -441,7 +460,7 @@ export default function SamanjasyaEmpanelmentUI() {
             </motion.div>
 
             {/* INFO */}
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
                 { icon: Clock, title: "20 Minutes" },
                 { icon: FileText, title: "20 MCQs" },
@@ -449,7 +468,7 @@ export default function SamanjasyaEmpanelmentUI() {
                 { icon: CheckCircle2, title: "Free Application" },
               ].map((item, i) => (
                 <div key={i} className="bg-white p-6 rounded-xl border">
-                  <item.icon className="text-[#102b40]" />
+                  <item.icon className="text-[#0F1E3D]" />
                   <h3 className="mt-4 font-bold">{item.title}</h3>
                 </div>
               ))}
@@ -457,9 +476,9 @@ export default function SamanjasyaEmpanelmentUI() {
           </section>
 
           {/* EXPLORE */}
-          <section className="py-16 border-y">
+          <section className="py-16 border-y px-4 sm:px-6">
             <div className="max-w-5xl mx-auto text-center">
-              <h2 className="text-3xl font-bold text-[#102b40] mb-10">
+              <h2 className="text-3xl font-bold text-[#0F1E3D] mb-10">
                 Explore Samanjasya ODR
               </h2>
 
@@ -484,11 +503,13 @@ export default function SamanjasyaEmpanelmentUI() {
               </div>
             </div>
           </section>
+          <AdvisoryBoard compact/>
+          <div className="sam-public-section"><DigitalConcierge/></div>
           </>
           )}
 
       {screen === "apply" && (
-        <section>
+        <section className="sam-application max-w-7xl mx-auto px-4 sm:px-6 py-8">
 
         {/* APPLY */}
 
@@ -496,7 +517,7 @@ export default function SamanjasyaEmpanelmentUI() {
           <div className="mb-6">
             <button
               onClick={() => {if(revision){setRevision(null);setFormData({industries:[]});setScreen("status");}else setScreen("landing");}}
-              className="flex items-center gap-2 text-sm text-gray-600 hover:text-[#102b40]"
+              className="flex items-center gap-2 text-sm text-gray-600 hover:text-[#0F1E3D]"
             >
               <ArrowLeft size={16} />
               Back
@@ -504,7 +525,7 @@ export default function SamanjasyaEmpanelmentUI() {
           </div>
           <div className="mb-10">
             <p className="text-sm text-gray-500">Online Application Form</p>
-            <h2 className="text-4xl font-bold text-[#102b40] mt-2">
+            <h2 className="text-4xl font-bold text-[#0F1E3D] mt-2">
               Arbitrator Empanelment Application
             </h2>
             <p className="text-gray-600 mt-4 max-w-3xl">
@@ -512,8 +533,20 @@ export default function SamanjasyaEmpanelmentUI() {
             </p>
           </div>
 
+          <div className="sam-application-layout">
+          <aside className="sam-steps sam-pane" id="application-navigation" aria-label="Application sections">
+            <div className="sam-step-summary">
+              <strong>{showAllSections?"All six sections":"Section "+(sectionStep+1)+" of 6"}</strong>
+              <button type="button" className="sam-text-link" aria-pressed={showAllSections} onClick={()=>setShowAllSections(v=>!v)}>{showAllSections?"Guided view":"Show all sections"}</button>
+            </div>
+            <progress aria-label="Current section" max={6} value={showAllSections?6:sectionStep+1}/>
+            <nav className="sam-step-list" aria-label="Jump to application section">
+              {sectionTitles.map((title,index)=><button type="button" key={title} aria-current={!showAllSections&&sectionStep===index?"step":undefined} className={!showAllSections&&sectionStep===index?"sam-step-current":""} onClick={()=>goToSection(index)}><span aria-hidden="true">{index+1}</span>{title}</button>)}
+            </nav>
+          </aside>
+          <div className="sam-application-main">
           {/* PERSONAL DETAILS */}
-          <Section icon={User} title="1. Personal Details">
+          <Section icon={User} title="1. Personal Details" active={showAllSections||sectionStep===0}>
             <div className="grid md:grid-cols-3 gap-5">
               <Select
                 name="title"
@@ -571,7 +604,7 @@ export default function SamanjasyaEmpanelmentUI() {
           </Section>
 
           {/* PROFESSIONAL DETAILS */}
-          <Section icon={FileText} title="2. Professional Information">
+          <Section icon={FileText} title="2. Professional Information" active={showAllSections||sectionStep===1}>
             <div className="grid md:grid-cols-2 gap-5">
               <Input name="designation" placeholder="Current Designation *"
                 value={formData.designation}
@@ -599,13 +632,13 @@ export default function SamanjasyaEmpanelmentUI() {
                 className="w-full min-h-[120px] p-3 border rounded-lg"
                 value={formData.experienceSummary || ""}
                 onChange={(e) => handleChange("experienceSummary", e.target.value)}
-                placeholder="Professional Experience Summary (Max 500 words)"
+                placeholder="Professional Experience Summary (Max 500 words)" aria-label="Professional Experience Summary (Max 500 words)"
               />
             </div>
           </Section>
 
           {/* ARBITRATION EXPERIENCE */}
-          <Section icon={CheckCircle2} title="3. Arbitration Experience">
+          <Section icon={CheckCircle2} title="3. Arbitration Experience" active={showAllSections||sectionStep===2}>
             <div className="grid md:grid-cols-3 gap-5">
               <Input
                 name="totalArbitrations"
@@ -674,7 +707,7 @@ export default function SamanjasyaEmpanelmentUI() {
           </Section>
 
           {/* EXPERTISE */}
-          <Section icon={Clock} title="4. Areas of Expertise">
+          <Section icon={Clock} title="4. Areas of Expertise" active={showAllSections||sectionStep===3}>
             <div className="grid md:grid-cols-2 gap-5">
 
               <Input name="primaryExpertise"
@@ -689,7 +722,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
               {/* INDUSTRY EXPERTISE */}
               <div className="md:col-span-2">
-                <p className="text-sm font-medium text-[#102b40] mb-3">
+                <p className="text-sm font-medium text-[#0F1E3D] mb-3">
                   Industry Expertise
                 </p>
 
@@ -725,7 +758,7 @@ export default function SamanjasyaEmpanelmentUI() {
                     <label key={industry} className="flex items-center gap-2">
                       <input
                         type="checkbox"
-                        className="accent-[#102b40]"
+                        className="accent-[#0F1E3D]"
                         checked={(formData.industries || []).includes(industry)}
                         onChange={(e) => {
                           const existing = formData.industries || [];
@@ -748,7 +781,7 @@ export default function SamanjasyaEmpanelmentUI() {
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      className="accent-[#102b40]"
+                      className="accent-[#0F1E3D]"
                       checked={otherIndustry}
                       onChange={(e) => setOtherIndustry(e.target.checked)}
                     />
@@ -783,7 +816,7 @@ export default function SamanjasyaEmpanelmentUI() {
           </Section>
 
           {/* DOCUMENTS */}
-          <Section icon={CreditCard} title="5. Upload Documents">
+          <Section icon={CreditCard} title="5. Upload Documents" active={showAllSections||sectionStep===4}>
             <div className="grid md:grid-cols-2 gap-5">
               {[
                 { key: "photograph", label: "Photograph" },
@@ -801,6 +834,7 @@ export default function SamanjasyaEmpanelmentUI() {
 
                   <input
                     type="file"
+                    aria-label={doc.label}
                     disabled={revision?.documents.includes(doc.key)}
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                     className="mt-3 block w-full text-sm"
@@ -827,7 +861,7 @@ export default function SamanjasyaEmpanelmentUI() {
           </Section>
 
           {/* DECLARATION */}
-          <Section icon={ShieldCheck} title="6. Declaration & Consent">
+          <Section icon={ShieldCheck} title="6. Declaration & Consent" active={showAllSections||sectionStep===5}>
             <h4 className="font-semibold mb-3">Applicant's Acceptance and Confirmation</h4>
             <p className="mb-4 text-sm text-gray-600">{submissionOpen?"Review the approved privacy notice before submitting.":"Illustrative application form — no information is being submitted. Please use fictional information only."} {policies ? <a href={policies.privacy.url} target="_blank" rel="noopener noreferrer" className="underline">View approved Privacy Notice ({policies.privacy.version})</a> : <a href="/privacy-notice" className="underline">View draft Privacy Notice — approval pending</a>}.</p>
             <div className="space-y-4 text-sm text-gray-600">
@@ -883,32 +917,39 @@ export default function SamanjasyaEmpanelmentUI() {
             </div>
           </Section>
 
+          {!showAllSections&&<div className="sam-guide-actions">
+            <button type="button" className="sam-button" disabled={sectionStep===0} onClick={()=>goToSection(sectionStep-1)}>← Previous section</button>
+            {sectionStep<5?<button type="button" className="sam-button sam-button-primary" onClick={()=>goToSection(sectionStep+1)}>Continue →</button>:<span className="sam-muted">Review the required declarations and submission details below.</span>}
+          </div>}
+          </div>
+          <DigitalConcierge/>
+          </div>
           {/* FEE BLOCK */}
           <div className="bg-white border rounded-2xl p-6 flex justify-between items-center shadow-sm">
             <div>
-              <h3 className="font-bold text-[#102b40]">
+              <h3 className="font-bold text-[#0F1E3D]">
                 Application Fee
               </h3>
               <p className="text-sm text-gray-500">
                 No application or assessment fee until further notice
               </p>
             </div>
-            <div className="text-2xl font-bold text-[#102b40]">
+            <div className="text-2xl font-bold text-[#0F1E3D]">
               ₹0
             </div>
           </div>
 
           {draftService && !revision && <div className="mt-6 bg-white border rounded-xl p-5">
             <label className="flex gap-3 mb-4 text-sm"><input type="checkbox" checked={draftPrivacyAcknowledged} disabled={!policies} onChange={e=>setDraftPrivacyAcknowledged(e.target.checked)}/><span>I acknowledge the <a href={policies?.privacy.url ?? "/privacy-notice"} target="_blank" rel="noopener noreferrer" className="underline">Privacy Notice</a> and request encrypted storage of my draft details for later completion. Documents are not saved with drafts.</span></label>
-            <button disabled={draftBusy||!policies||!draftPrivacyAcknowledged} onClick={persistDraft} className="px-5 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
+            <button disabled={draftBusy||!policies||!draftPrivacyAcknowledged} onClick={persistDraft} className="px-5 py-3 bg-[#0F1E3D] text-white rounded-xl disabled:opacity-50">Save Draft for Later</button>
             {draftToken && <div className="mt-4"><p className="font-semibold">Private draft access code</p><input readOnly value={draftToken} className="w-full border rounded p-2 mt-2" aria-label="Private draft access code"/><p className="text-sm mt-2">Keep this code private. Anyone holding it can access this draft. It cannot be recovered if lost. Unsaved submissions are not created by this action. Saved draft access expires after 30 days without an update.</p><button disabled={draftBusy} onClick={removeDraft} className="mt-3 underline text-sm">Delete saved draft permanently</button></div>}
           </div>}
           {draftMessage && <p role="status" className="mt-3 text-sm">{draftMessage}</p>}
           {/* BUTTONS */}
           <p className="mt-4 font-medium">Documents attached: {selectedDocuments.length} of 6. CV required.</p><div className="mt-10 flex flex-wrap gap-4">
-            <button disabled={!!revision} onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#102b40] text-[#102b40] rounded-xl">Save Draft (This Session)</button>
-            <button type="button" onClick={() => {setScreen("preview");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border border-[#102b40] rounded-xl">Preview Application</button>
-            <button type="button" disabled={submitBusy||uncertain} onClick={()=>{if(!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?"))void handleApplicationSubmit();}} className="cursor-pointer px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":"Submit Application"}</button>
+            <button disabled={!!revision} onClick={() => { setHasDraft(true); setScreen("landing"); }} className="px-6 py-3 border border-[#0F1E3D] text-[#0F1E3D] rounded-xl">Save Draft (This Session)</button>
+            <button type="button" onClick={() => {setScreen("preview");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border border-[#0F1E3D] rounded-xl">Preview Application</button>
+            <button type="button" disabled={submitBusy||uncertain} onClick={()=>{if(!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?"))void handleApplicationSubmit();}} className="cursor-pointer px-6 py-3 bg-[#0F1E3D] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":"Submit Application"}</button>
           </div>
           {missingSubmissionFields.length>0&&<p className="mt-3 text-sm text-amber-800" role="status">Required before submission: {missingSubmissionFields.join("; ")}.</p>}
           {!submissionOpen&&<p className="text-sm text-amber-800">Live submissions are currently unavailable.</p>}
@@ -918,7 +959,7 @@ export default function SamanjasyaEmpanelmentUI() {
         </section>
         )}
       {screen === "preview" && (
-        <section className="max-w-4xl mx-auto p-6 my-8 bg-white border rounded-2xl">
+        <section className="sam-pane sam-inset max-w-4xl mx-auto p-6 my-8 bg-white border rounded-2xl">
           <h2 className="text-3xl font-bold">Preview Application</h2><p className="mt-3 font-medium">{selectedDocuments.length} of 6 document categories attached. CV required.</p>
           <p className="mt-3 text-sm text-gray-600">Draft — not submitted. Review your entered details and selected document names. {!submissionOpen&&"This is a demonstration only."}</p>
           <dl className="mt-6 divide-y">
@@ -931,19 +972,19 @@ export default function SamanjasyaEmpanelmentUI() {
           </dl>
           <div className="mt-6 flex flex-wrap gap-4">
             <button disabled={submitBusy||uncertain} type="button" onClick={() => {setScreen("apply");window.scrollTo(0,0);}} className="cursor-pointer px-6 py-3 border rounded-xl">Edit Application</button>
-            <button disabled={submitBusy||uncertain} onClick={() => { if (!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#102b40] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Submissions unavailable"}</button>
+            <button disabled={submitBusy||uncertain} onClick={() => { if (!accepted||!submissionOpen||!policies||window.confirm("Submit your application with "+selectedDocuments.length+" attached document(s)?")) void handleApplicationSubmit(); }} className="px-6 py-3 bg-[#0F1E3D] text-white rounded-xl disabled:opacity-50">{submitBusy?"Submitting…":submissionOpen?"Submit Application":"Submissions unavailable"}</button>
           </div>
         </section>
       )}
-      {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}{screen==="preview"&&uncertain&&revision&&revisionRequest&&<div className="max-w-4xl mx-auto p-4"><button type="button" className="bg-[#102b40] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-revision-action":"check","x-request-id":revisionRequest}});const j=await r.json();if(!r.ok||!j.ok)throw Error();if(j.committed){setReceipt({reference:revision.reference,acceptedAt:"",trackingCode:revision.code,documentCount:j.documentCount});setRevision(null);setUncertain(false);setScreen("confirmation");}else setSubmitMessage("No committed revision found yet. Contact the institution before retrying; an earlier request may still be processing.");}catch{setSubmitMessage("Unable to verify submission. Contact the institution.");}}}>Check submission outcome</button></div>}
-      {(screen==="resume"||screen==="status") && <section className="max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
+      {screen==="preview"&&submitMessage&&<p role="alert" className="max-w-4xl mx-auto p-4">{submitMessage}</p>}{screen==="preview"&&uncertain&&revision&&revisionRequest&&<div className="max-w-4xl mx-auto p-4"><button type="button" className="bg-[#0F1E3D] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-revision-action":"check","x-request-id":revisionRequest}});const j=await r.json();if(!r.ok||!j.ok)throw Error();if(j.committed){setReceipt({reference:revision.reference,acceptedAt:"",trackingCode:revision.code,documentCount:j.documentCount});setRevision(null);setUncertain(false);setScreen("confirmation");}else setSubmitMessage("No committed revision found yet. Contact the institution before retrying; an earlier request may still be processing.");}catch{setSubmitMessage("Unable to verify submission. Contact the institution.");}}}>Check submission outcome</button></div>}
+      {(screen==="resume"||screen==="status") && <section className="sam-pane sam-inset max-w-xl mx-auto my-10 bg-white border rounded-2xl p-6">
         <h2 className="text-2xl font-bold">{screen==="resume"?"Resume Existing Application":"View Application Status"}</h2>
         <p className="mt-3 text-sm">Enter your private application access code. Do not share it with anyone.</p>{screen==="status"&&<p className="mt-3 text-sm">Forgot your access code? <a className="underline" href={"mailto:empanelment@samanjasya.com?subject="+encodeURIComponent("Request for application access code")+"&body="+encodeURIComponent("Dear Samanjasya ODR,\nPlease assist with recovery of my application access code.\nApplication reference: "+trackingReference+"\nRegistered name:\nRegistered email:\nRegistered mobile:\n")}>Request Access Code</a>. Identity verification is required before institutional recovery.</p>}
         <input type="password" autoComplete="off" value={accessCode} onChange={e=>{setAccessCode(e.target.value);setStatusResult("");setStatusDetails(null);}} placeholder="Application access code" aria-label="Private access code" className="w-full mt-4 p-3 border rounded-xl"/>
         {screen==="status"&&<input value={trackingReference} onChange={e=>{setTrackingReference(e.target.value);setStatusResult("");setStatusDetails(null);}} placeholder="Application reference" className="w-full mt-3 p-3 border rounded" aria-label="Application reference"/>}
-        <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()||(screen==="status"&&!trackingReference.trim())} onClick={screen==="status"?trackApplication:resumeDraft} className="bg-[#102b40] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setStatusDetails(null);setStatusResult("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
+        <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()||(screen==="status"&&!trackingReference.trim())} onClick={screen==="status"?trackApplication:resumeDraft} className="bg-[#0F1E3D] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setStatusDetails(null);setStatusResult("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
         {screen==="status"&&<ApplicantRecovery key={trackingReference+":"+(statusResult?"authenticated":"anonymous")} reference={trackingReference} accessCode={accessCode} authenticated={!!statusResult&&!!statusDetails} onRecovered={code=>{setAccessCode(code);setStatusResult("");setStatusDetails(null);setDraftMessage("Replacement code entered. Select Continue to view status.");}}/>}{draftMessage&&<p role="status" className="mt-4">{draftMessage}</p>}
-        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4">{statusDetails.examination&&<section className="border rounded-xl p-4 space-y-3"><h3 className="font-bold">Official Empanelment Assessment</h3><p>Attempt {statusDetails.examination.attemptNumber} · {statusDetails.examination.state==="authorized"?"Authorized":statusDetails.examination.state==="started"?"In progress":statusDetails.examination.state==="submitted"?"Submitted":statusDetails.examination.state==="expired"?"Time expired":"Authorization withdrawn"}</p>{["authorized","started"].includes(statusDetails.examination.state)&&<><p className="text-sm">Use your application reference and private access code on the examination page.</p><a className="inline-block bg-[#102b40] text-white rounded-lg px-4 py-3" href="/official-assessment">{statusDetails.examination.state==="started"?"Resume official examination":"Proceed to official examination"}</a></>}</section>}<h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.canUpload&&<button type="button" className="bg-[#102b40] text-white rounded p-3" disabled={draftBusy} onClick={async()=>{setDraftBusy(true);try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":trackingReference.trim(),"x-application-code":accessCode.trim(),"x-revision-action":"load"}});const j=await r.json();if(!r.ok||!j.ok)throw Error();setRevision({reference:trackingReference.trim().toUpperCase(),code:accessCode.trim(),documents:j.documents});setFormData({...j.data,declarationTruth:false,declarationDiscretion:false,rulesAccepted:false,declarationConsent:false,declarationDate:""});setOtherIndustry(Boolean(j.data.otherIndustry));setHasDraft(false);setDraftToken("");setSubmitMessage("");setUncertain(false);setScreen("apply");window.scrollTo(0,0);}catch{setDraftMessage("Correction unavailable. Contact empanelment@samanjasya.com.");}finally{setDraftBusy(false);}}}>Edit & Resubmit Application</button>}{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#102b40] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
+        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4">{statusDetails.examination&&<section className="border rounded-xl p-4 space-y-3"><h3 className="font-bold">Official Empanelment Assessment</h3><p>Attempt {statusDetails.examination.attemptNumber} · {statusDetails.examination.state==="authorized"?"Authorized":statusDetails.examination.state==="started"?"In progress":statusDetails.examination.state==="submitted"?"Submitted":statusDetails.examination.state==="expired"?"Time expired":"Authorization withdrawn"}</p>{["authorized","started"].includes(statusDetails.examination.state)&&<><p className="text-sm">Use your application reference and private access code on the examination page.</p><a className="inline-block bg-[#0F1E3D] text-white rounded-lg px-4 py-3" href="/official-assessment">{statusDetails.examination.state==="started"?"Resume official examination":"Proceed to official examination"}</a></>}</section>}<h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.canUpload&&<button type="button" className="bg-[#0F1E3D] text-white rounded p-3" disabled={draftBusy} onClick={async()=>{setDraftBusy(true);try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":trackingReference.trim(),"x-application-code":accessCode.trim(),"x-revision-action":"load"}});const j=await r.json();if(!r.ok||!j.ok)throw Error();setRevision({reference:trackingReference.trim().toUpperCase(),code:accessCode.trim(),documents:j.documents});setFormData({...j.data,declarationTruth:false,declarationDiscretion:false,rulesAccepted:false,declarationConsent:false,declarationDate:""});setOtherIndustry(Boolean(j.data.otherIndustry));setHasDraft(false);setDraftToken("");setSubmitMessage("");setUncertain(false);setScreen("apply");window.scrollTo(0,0);}catch{setDraftMessage("Correction unavailable. Contact empanelment@samanjasya.com.");}finally{setDraftBusy(false);}}}>Edit & Resubmit Application</button>}{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#0F1E3D] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
       </section>}
     </div>
   );

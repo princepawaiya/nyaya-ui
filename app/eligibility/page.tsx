@@ -7,7 +7,7 @@ export default function Eligibility() {
   const router = useRouter();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#faf7ef] via-white to-[#f4ead5] text-[#102b40] font-sans">
+    <div className="sam-portal min-h-screen font-sans">
       <Navbar />
 
       <div className="max-w-7xl mx-auto px-6 py-16 flex gap-12">
@@ -17,14 +17,14 @@ export default function Eligibility() {
             <p className="text-gray-500 uppercase tracking-wider text-xs">
               Eligibility Rules
             </p>
-            <a href="#objective" className="block hover:text-[#102b40]">Objective</a>
-            <a href="#eligibility" className="block hover:text-[#102b40]">Eligibility</a>
-            <a href="#standards" className="block hover:text-[#102b40]">General Standards</a>
-            <a href="#assessment" className="block hover:text-[#102b40]">Assessment</a>
-            <a href="#screening" className="block hover:text-[#102b40]">Screening</a>
-            <a href="#classification" className="block hover:text-[#102b40]">Classification</a>
-            <a href="#review" className="block hover:text-[#102b40]">Review</a>
-            <a href="#authority" className="block hover:text-[#102b40]">Authority</a>
+            <a href="#objective" className="block hover:text-[#0F1E3D]">Objective</a>
+            <a href="#eligibility" className="block hover:text-[#0F1E3D]">Eligibility</a>
+            <a href="#standards" className="block hover:text-[#0F1E3D]">General Standards</a>
+            <a href="#assessment" className="block hover:text-[#0F1E3D]">Assessment</a>
+            <a href="#screening" className="block hover:text-[#0F1E3D]">Screening</a>
+            <a href="#classification" className="block hover:text-[#0F1E3D]">Classification</a>
+            <a href="#review" className="block hover:text-[#0F1E3D]">Review</a>
+            <a href="#authority" className="block hover:text-[#0F1E3D]">Authority</a>
           </div>
         </aside>
 
@@ -33,7 +33,7 @@ export default function Eligibility() {
           <div className="flex justify-between items-center mb-10">
             <button
               onClick={() => router.back()}
-              className="text-sm text-[#102b40] font-medium hover:underline"
+              className="text-sm text-[#0F1E3D] font-medium hover:underline"
             >
               ← Back
             </button>
@@ -45,7 +45,7 @@ export default function Eligibility() {
             Samanjasya ODR Empanelment Rules, 2026
           </p>
 
-          <h1 className="text-4xl md:text-5xl font-bold text-[#102b40]">
+          <h1 className="text-4xl md:text-5xl font-bold text-[#0F1E3D]">
             Eligibility & Empanelment Criteria
           </h1>
 
@@ -70,8 +70,8 @@ export default function Eligibility() {
           </div>
 
           <div className="space-y-12 mt-12">
-            <div id="objective" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="objective" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Objective of Empanelment
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -83,8 +83,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="eligibility" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="eligibility" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Eligibility for Empanelment
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -103,8 +103,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="standards" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="standards" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 General Standards
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -120,8 +120,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="assessment" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="assessment" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Assessment Process
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -139,8 +139,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="screening" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="screening" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Screening & Evaluation
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -155,8 +155,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="classification" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="classification" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Empanelment & Classification
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -168,8 +168,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="review" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="review" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Feedback, Re-Evaluation & Removal
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">
@@ -187,8 +187,8 @@ export default function Eligibility() {
               </p>
             </div>
 
-            <div id="authority" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="authority" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Governance & Authority of Revision
               </h2>
               <p className="mt-3 text-gray-700 leading-relaxed">

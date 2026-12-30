@@ -1,6 +1,8 @@
 name: Empanelment CI
 on:
   push:
+    branches: [samanjasya-odr-empanelment, empanelment-v3.2-staging]
+  pull_request:
     branches: [samanjasya-odr-empanelment]
   workflow_dispatch:
 permissions:
@@ -8,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED: 'false'
       SAMANJASYA_APPLICANT_TRACKING_ENABLED: 'false'
@@ -26,8 +28,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Dependency security inventory
-        run: |
-          npm run test:security
+        run: npm run test:security
       - run: npx tsc --noEmit
       - name: Unit and synthetic submission/security tests
         run: npm run test:unit
@@ -47,4 +48,18 @@ jobs:
       - run: npm run build
       - name: Disabled timeout worker smoke test
         run: npm run assessment:expire
-
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Desktop and mobile browser acceptance (local only)
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3000 > /tmp/sam-ci-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat /tmp/sam-ci-server.log' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3000 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:3000 >/dev/null
+          node scripts/test-portal-browser.cjs

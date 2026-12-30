@@ -7,7 +7,7 @@ export default function LegalFramework() {
   const router = useRouter();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#faf7ef] via-white to-[#f4ead5] text-[#102b40] font-sans">
+    <div className="sam-portal min-h-screen font-sans">
 
       <Navbar />
 
@@ -20,14 +20,14 @@ export default function LegalFramework() {
               Framework
             </p>
 
-            <a href="#statutory" className="block hover:text-[#102b40]">Statutory Compliance</a>
-            <a href="#governance" className="block hover:text-[#102b40]">Governance</a>
-            <a href="#academic" className="block hover:text-[#102b40]">Academic Collaboration</a>
-            <a href="#justice" className="block hover:text-[#102b40]">Natural Justice</a>
-            <a href="#rules" className="block hover:text-[#102b40]">Institutional Rules</a>
-            <a href="#odr" className="block hover:text-[#102b40]">ODR Compliance</a>
-            <a href="#confidentiality" className="block hover:text-[#102b40]">Confidentiality</a>
-            <a href="#quality" className="block hover:text-[#102b40]">Quality Control</a>
+            <a href="#statutory" className="block hover:text-[#0F1E3D]">Statutory Compliance</a>
+            <a href="#governance" className="block hover:text-[#0F1E3D]">Governance</a>
+            <a href="#academic" className="block hover:text-[#0F1E3D]">Academic Collaboration</a>
+            <a href="#justice" className="block hover:text-[#0F1E3D]">Natural Justice</a>
+            <a href="#rules" className="block hover:text-[#0F1E3D]">Institutional Rules</a>
+            <a href="#odr" className="block hover:text-[#0F1E3D]">ODR Compliance</a>
+            <a href="#confidentiality" className="block hover:text-[#0F1E3D]">Confidentiality</a>
+            <a href="#quality" className="block hover:text-[#0F1E3D]">Quality Control</a>
           </div>
         </aside>
 
@@ -38,7 +38,7 @@ export default function LegalFramework() {
           <div className="flex justify-between items-center mb-10">
             <button
               onClick={() => router.back()}
-              className="text-sm text-[#102b40] font-medium hover:underline"
+              className="text-sm text-[#0F1E3D] font-medium hover:underline"
             >
               ← Back
             </button>
@@ -48,7 +48,7 @@ export default function LegalFramework() {
           </div>
 
           {/* 🔹 TITLE */}
-          <h1 className="text-4xl md:text-5xl font-bold text-[#102b40]">
+          <h1 className="text-4xl md:text-5xl font-bold text-[#0F1E3D]">
             Legal & Institutional Framework
           </h1>
 
@@ -74,8 +74,8 @@ export default function LegalFramework() {
           {/* 🔹 CONTENT */}
           <div className="space-y-12 mt-12">
 
-            <div id="statutory" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="statutory" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Statutory Compliance
               </h2>
               <p className="mt-3 text-gray-700">
@@ -84,8 +84,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="governance" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="governance" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Institutional Governance Structure
               </h2>
               <p className="mt-3 text-gray-700">
@@ -94,8 +94,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="academic" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="academic" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Academic & Institutional Collaboration
               </h2>
               <p className="mt-3 text-gray-700">
@@ -104,8 +104,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="justice" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="justice" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Principles of Natural Justice
               </h2>
               <p className="mt-3 text-gray-700">
@@ -113,8 +113,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="rules" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="rules" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Institutional Rules & Procedures
               </h2>
               <p className="mt-3 text-gray-700">
@@ -122,8 +122,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="odr" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="odr" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 ODR & Digital Compliance
               </h2>
               <p className="mt-3 text-gray-700">
@@ -132,8 +132,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="confidentiality" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="confidentiality" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Confidentiality & Data Protection
               </h2>
               <p className="mt-3 text-gray-700">
@@ -141,8 +141,8 @@ export default function LegalFramework() {
               </p>
             </div>
 
-            <div id="quality" className="border-l-4 border-[#102b40] pl-6">
-              <h2 className="text-xl font-semibold text-[#102b40]">
+            <div id="quality" className="border-l-4 border-[#0F1E3D] pl-6">
+              <h2 className="text-xl font-semibold text-[#0F1E3D]">
                 Quality Control & Oversight
               </h2>
               <p className="mt-3 text-gray-700">
