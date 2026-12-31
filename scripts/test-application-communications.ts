@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import {createHash,randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {Module} from "node:module";
+import type {VerifiedSession,Role} from "../lib/admin-authorization";
+import type {RowDataPacket} from "mysql2";
+import {communicationEnabled,communicationOrigin,syntheticRecipient} from "../lib/communication-isolation";
+import {openInvitation} from "../lib/invitation-profile";
+const loader=Module as unknown as {_load:(name:string,...args:unknown[])=>unknown};const original=loader._load;
+loader._load=function(name:string,...args:unknown[]){return name==="server-only"?{}:original.call(this,name,...args);};
+const digest=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
+async function main(){
+ Object.assign(process.env,{DB_HOST:"127.0.0.1",DB_PORT:"33078",DB_USER:"sam_ci",DB_PASSWORD:"synthetic-only",DB_NAME:"sam_ci_invitation",SAMANJASYA_INVITATION_KEY:Buffer.alloc(32,7).toString("hex"),SAMANJASYA_INVITATIONS_ENABLED:"true",SAMANJASYA_COMMUNICATIONS_ENABLED:"true",SAMANJASYA_INVITATION_ORIGIN:"https://synthetic.example.invalid",SAMANJASYA_REVIEW_RECORDING_ENABLED:"true",SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED:"true",SAMANJASYA_APPLICANT_TRACKING_ENABLED:"true"});
+ assert.ok(communicationEnabled());assert.ok(communicationOrigin("https://synthetic.example.invalid"));assert.ok(!communicationOrigin("https://samanjasya-odr-empanelment.samanjasya.com"));assert.ok(!syntheticRecipient("test@example.com"));
+ const {getPool}=await import("../lib/mysql-pool"),{persistTrackingReset}=await import("../lib/applicant-tracking-reset");
+ const {communicationRegister,simulateCommunication,redeemIssuedAccess,allowRecoveryAttempt}=await import("../lib/application-communications");
+ const {certificateAction,downloadCertificate}=await import("../lib/institutional-certificate");
+ const {recordReview}=await import("../lib/review-records"),{recordInstitutionalDecision}=await import("../lib/institutional-decision");
+ const pool=getPool();
+ try{
+  for(const sql of ["CREATE TABLE applicant_tracking(application_id CHAR(36) PRIMARY KEY,access_hash CHAR(64) NOT NULL)","CREATE TABLE applicant_recovery_factors(application_id CHAR(36) PRIMARY KEY)","CREATE TABLE applicant_access_resets(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,application_id CHAR(36),officer_id CHAR(36),reason VARCHAR(500))"])await pool.query(sql);
+  const sql=(await readFile("db/027_application_communications_mariadb.sql","utf8")).replace(/^--.*$/gm,"");
+  for(let i=0;i<2;i++)for(const q of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(q);
+  const [sentinelBefore]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");
+  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts VALUES(?,1,?)",[userId,"Synthetic "+role]);await pool.execute("INSERT INTO admin_roles VALUES(?,?)",[userId,role]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
+  const registrar=await session("registrar"),admin=await session("super_admin"),officer=await session("scrutiny_officer");
+  const make=async(email="mail@example.invalid",consent=true)=>{
+   const id=randomUUID(),reference="SAM-2026-"+id.toUpperCase();
+   await pool.execute("INSERT INTO applications(id,reference,applicant_data,status) VALUES(?,?,?,'received')",[id,reference,JSON.stringify({title:"Mr.",firstName:"Synthetic",lastName:"Mail",email,phone:"+919876543210",panel:"Bulk Arbitrator"})]);
+   await pool.execute("INSERT INTO application_acceptances VALUES(?,?,?,?,?,?,?,?,?)",[id,"test-only","a".repeat(64),"privacy-test","b".repeat(64),1,1,1,consent?1:0]);return {id,reference};
+  };
+  const reset=async(id:string,code:string,rollback=false)=>{const c=await pool.getConnection();try{await c.beginTransaction();await c.execute("SELECT id FROM applications WHERE id=? FOR UPDATE",[id]);await persistTrackingReset(c,id,registrar.userId,"Synthetic verified identity",code);if(rollback)await c.rollback();else await c.commit();}catch(e){await c.rollback();throw e;}finally{c.release();}};
+  const a=await make(),other=await make(),real=await make("test@example.com"),noConsent=await make("test@example.invalid",false);
+  await pool.execute("INSERT INTO applicant_recovery_factors VALUES(?)",[a.id]);
+  const code="AbCdEf123456";
+  await reset(a.id,code);
+  const [tracking]=await pool.execute<RowDataPacket[]>("SELECT access_hash FROM applicant_tracking WHERE application_id=?",[a.id]);assert.equal(tracking[0].access_hash,digest(code));
+  const [factors]=await pool.execute<RowDataPacket[]>("SELECT * FROM applicant_recovery_factors WHERE application_id=?",[a.id]);assert.equal(factors.length,0);
+  const latest=async()=>{const r=await communicationRegister(registrar,a.reference);const [last]=await pool.execute<RowDataPacket[]>("SELECT m.id FROM application_communications m JOIN application_communication_events e ON e.communication_id=m.id WHERE application_id=? AND e.event='queued' ORDER BY e.id DESC LIMIT 1",[a.id]);const m=r.messages.find(m=>m.id===last[0]?.id);assert.ok(m);const [rows]=await pool.execute<RowDataPacket[]>("SELECT encrypted_payload FROM application_communications WHERE id=?",[m.id]);const encrypted=Buffer.from(rows[0].encrypted_payload);const payload=openInvitation(encrypted,m.id+":communication") as {body:string;from:string;to:string};assert.equal(payload.from,"contact@samanjasya.com");assert.equal(payload.to,"mail@example.invalid");assert.ok(!payload.body.includes(code));assert.ok(!encrypted.includes(code));const token=payload.body.match(/#token=([A-Za-z0-9_-]{43})&reference=/)?.[1];assert.ok(token);return {m,token};};
+  const first=await latest();assert.equal(first.m.recipient,"m***@example.invalid");assert.equal(first.m.state,"queued");
+  assert.ok(!JSON.stringify(await communicationRegister(admin,a.reference)).includes(first.token));
+  await assert.rejects(communicationRegister(officer,a.reference));
+  await assert.rejects(simulateCommunication(admin,a.reference,first.m.id));
+  await assert.rejects(redeemIssuedAccess(a.reference,first.token));
+  assert.equal((await simulateCommunication(registrar,a.reference,first.m.id)).state,"simulated");
+  await assert.rejects(simulateCommunication(registrar,a.reference,first.m.id));
+  await assert.rejects(redeemIssuedAccess(other.reference,first.token));
+  assert.equal((await redeemIssuedAccess(a.reference,first.token)).code,code);
+  await assert.rejects(redeemIssuedAccess(a.reference,first.token));
+  const [erased]=await pool.execute<RowDataPacket[]>("SELECT g.encrypted_code,m.encrypted_payload FROM application_communication_grants g JOIN application_communications m ON m.id=g.communication_id WHERE m.id=?",[first.m.id]);assert.equal(erased[0].encrypted_code,null);assert.equal(erased[0].encrypted_payload,null);
+  await reset(a.id,"AbCdEf123457");const second=await latest();
+  await reset(a.id,"AbCdEf123458");await assert.rejects(redeemIssuedAccess(a.reference,second.token));
+  const third=await latest();await pool.execute("UPDATE application_communication_grants SET expires_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE communication_id=?",[third.m.id]);assert.equal((await simulateCommunication(registrar,a.reference,third.m.id)).state,"suppressed");
+  await reset(real.id,code);await reset(noConsent.id,code);for(const x of [real,noConsent])assert.equal((await communicationRegister(registrar,x.reference)).messages[0].state,"suppressed");
+  const before=await communicationRegister(registrar,a.reference);await reset(a.id,code,true);assert.deepEqual(await communicationRegister(registrar,a.reference),before);
+  // Existing certificate flow on an ordinary applicant; preview cannot generate mail.
+  const certApp=await make();
+  await recordReview(registrar,certApp.reference,{kind:"eligibility",outcome:"eligible",rulesVersion:"test-only",reasons:"Synthetic eligibility"});
+  await recordReview(registrar,certApp.reference,{kind:"assessment",outcome:"passed",rulesVersion:"test-only",authorityReference:"Synthetic assessment",reasons:"Synthetic pass",score:18,maximumScore:20});
+  await recordReview(registrar,certApp.reference,{kind:"training",outcome:"completed",notes:"Synthetic completed",trainingReference:"Synthetic training",completedOn:new Date().toISOString().slice(0,10)});
+  await recordInstitutionalDecision(registrar,certApp.reference,{outcome:"approved",reasonOption:"Assessment and training completed",comments:"Synthetic",conflictDeclaration:"No conflict identified",authorityBasis:"Registrar authorization",noConflict:true,panel:"Bulk Arbitrator"});
+  const signatories=[{name:"Synthetic Registrar",title:"Registrar"},{name:"Synthetic Director",title:"Director"}];
+  await certificateAction(registrar,certApp.reference,{action:"preview",signatories});
+  assert.equal((await communicationRegister(registrar,certApp.reference)).messages.length,0);
+  await certificateAction(registrar,certApp.reference,{action:"issue",signatories});
+  await assert.rejects(certificateAction(registrar,certApp.reference,{action:"issue",signatories}));
+  const pdf=await downloadCertificate(registrar,certApp.reference),issued=(await communicationRegister(registrar,certApp.reference)).messages[0];
+  assert.equal(issued.attachmentSha256,digest(Buffer.from(pdf)));assert.equal(issued.kind,"certificate_issued");
+  assert.equal((await simulateCommunication(registrar,certApp.reference,issued.id)).state,"simulated");
+  await certificateAction(registrar,certApp.reference,{action:"revoke",reason:"Synthetic revocation"});
+  await certificateAction(registrar,certApp.reference,{action:"reissue",reason:"Synthetic replacement",previousCertificate:issued.attachmentNumber,signatories});
+  const replacement=(await communicationRegister(registrar,certApp.reference)).messages.find(m=>m.kind==="certificate_reissued")!;
+  assert.ok(replacement);assert.notEqual(replacement.attachmentNumber,issued.attachmentNumber);
+  await certificateAction(registrar,certApp.reference,{action:"revoke",reason:"Synthetic revocation"});
+  assert.equal((await simulateCommunication(registrar,certApp.reference,replacement.id)).state,"suppressed");
+  const [history]=await pool.execute<RowDataPacket[]>("SELECT pdf FROM institutional_certificate_history WHERE certificate_number=?",[issued.attachmentNumber]);assert.equal(digest(Buffer.from(history[0].pdf)),issued.attachmentSha256);
+  const now=Date.now,stamp=now();Date.now=()=>stamp;try{for(let i=0;i<30;i++)assert.ok(await allowRecoveryAttempt());assert.ok(!await allowRecoveryAttempt());}finally{Date.now=now;}
+  process.env.SAMANJASYA_COMMUNICATIONS_ENABLED="false";assert.ok(!communicationEnabled());await reset(a.id,code);await assert.rejects(communicationRegister(registrar,a.reference));
+  const [sentinelAfter]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(sentinelAfter,sentinelBefore);
+  console.log("PASS: transactional communication queue, synthetic-only delivery, RBAC, single-use recovery, supersession, rollback, certificate integrity, legacy preservation.");
+ }finally{await pool.end();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

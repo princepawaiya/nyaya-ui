@@ -2,6 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {empanelmentNumber} from "./empanelment-number";
 import {renderEmpanelmentCertificate} from "./certificate-layout";
+import {communicationEnabled} from "./communication-isolation";
 import {invitationIsolatedDb} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
@@ -43,6 +44,7 @@ export async function certificateAction(session:VerifiedSession,reference:string
  await c.execute("DELETE FROM institutional_certificates WHERE application_id=? AND certificate_number=? AND revoked_at IS NOT NULL",[app.id,previous.certificate_number]);
  }
  await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf,signatories) VALUES(?,?,?,?,?,?)",[app.id,d.id,actor,id,pdf,JSON.stringify(signatories)]);
+ if(communicationEnabled())await (await import("./application-communications")).enqueueCertificateNotice(c,String(app.id),actor,id,pdf,reissue);
  }else{
  const reason=input.reason;if(typeof reason!=="string"||!reason.trim()||reason.length>1000||!certs.length||certs[0].revoked_at)throw Error("Invalid revocation");
  await c.execute("UPDATE institutional_certificates SET revoked_at=UTC_TIMESTAMP(3),revocation_reason=? WHERE application_id=?",[reason.trim(),app.id]);
