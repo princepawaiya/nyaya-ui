@@ -83,7 +83,7 @@ async function main(){
     const record=await context.request.get(base+"/api/admin/invitations?id="+encodeURIComponent(newDraft));assert.equal(record.status(),200);
     const details=await record.json();assert.equal(details.result.profile.firstName,"Synthetic");assert.equal(details.result.revision,1);
     await page.getByRole("link",{name:"Manage invitation documents"}).click();
-    await visible(page,"Invitation documents");await visible(page,"Profile document checklist");await noOverflow(page);
+    await visible(page,"Invitation documents");await visible(page,"Profile document checklist");assert.equal(await page.getByLabel("Invitation draft").inputValue(),newDraft);await page.getByText("Selected draft: "+newDraft,{exact:true}).waitFor({state:"visible"});await noOverflow(page);
     await page.goto(base+"/admin/invitation-review?draft="+encodeURIComponent(f.draft));
     await visible(page,"Institutional invitation review");await visible(page,"Current review stages");await visible(page,"Review history");
     const registrarStage=page.getByRole("radio",{name:"Registrar / Acting Registrar invitation approval",exact:true});await registrarStage.waitFor({state:"visible"});assert.ok(await registrarStage.isChecked());
