@@ -1,5 +1,5 @@
-import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
-import {parsedScope} from "@/lib/application-corrections";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
+import {parsedScope} from "../../../../lib/application-corrections";
 import {NextResponse} from "next/server";
 import {getPool} from "../../../../lib/mysql-pool";
 import {loadRevisionState,reviseApplication} from "../../../../lib/application-revision";
