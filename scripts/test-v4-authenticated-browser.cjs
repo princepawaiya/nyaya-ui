@@ -32,7 +32,7 @@ function proxy(){
  });
 }
 async function visible(page,heading){await page.getByRole("heading",{name:heading}).waitFor({state:"visible",timeout:20000});}
-async function noOverflow(page){const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.width+1,"Authenticated workspace overflows viewport");}
+async function noOverflow(page){await page.waitForLoadState("networkidle",{timeout:20000});const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.width+1,"Authenticated workspace overflows viewport");}
 async function main(){
  const db=await mysql.createConnection({host:"127.0.0.1",port:33078,user:"sam_ci",password:"synthetic-only",database:"sam_ci_invitation",timezone:"Z"});
  const server=proxy();let browser;
@@ -42,9 +42,13 @@ async function main(){
   browser=await engines[engine].launch({headless:true});
   for(const width of [1440,390,320]){
    const context=await browser.newContext({viewport:{width,height:900},ignoreHTTPSErrors:true,isMobile:width<500,hasTouch:width<500,reducedMotion:"reduce"});
-   await context.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   // Do not intercept loopback traffic: WebKit can abort in-flight routed fetches on navigation.
+   // Intercept every non-local origin instead, retaining the no-external-network boundary.
+   await context.route(url=>url.origin!==base,route=>route.abort());
    try{
-    const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.name));
+    const page=await context.newPage(),errors=[],failed=[];
+    page.on("pageerror",e=>errors.push({name:e.name,message:e.message,route:new URL(page.url()).pathname}));
+    page.on("requestfailed",r=>failed.push({path:new URL(r.url()).pathname,reason:r.failure()?.errorText}));
     // Confirm that missing, expired and unauthorized sessions cannot access the API.
     const endpoints=["invitations","invitation-documents","invitation-review","invitation-handover","corrections","communications"];
     for(const endpoint of endpoints)assert.equal((await context.request.get(base+"/api/admin/"+endpoint)).status(),403);
@@ -81,7 +85,7 @@ async function main(){
     await page.goto(base+"/admin/communications?reference="+encodeURIComponent(f.mailReference));
     await visible(page,"Application communication register");await visible(page,f.mailReference);
     await page.getByText("Captured locally — not sent",{exact:true}).waitFor({timeout:20000});await noOverflow(page);
-    assert.deepEqual(errors,[]);
+    assert.deepEqual(errors,[],"Uncaught browser errors; failed request paths: "+JSON.stringify(failed.slice(-10)));
    }finally{await context.close();}
   }
   console.log("PASS: "+engine+" authenticated registrar desktop/mobile/narrow workspaces, persisted invitation draft, protected sessions and cross-origin rejection.");
