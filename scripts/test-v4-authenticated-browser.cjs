@@ -36,7 +36,7 @@ async function noOverflow(page){
  await page.waitForLoadState("networkidle",{timeout:20000});
  const w=await page.evaluate(()=>{
   const width=document.documentElement.clientWidth,scroll=document.documentElement.scrollWidth;
-  const offenders=[...document.querySelectorAll("main *")].map(el=>({tag:el.tagName,cls:typeof el.className==="string"?el.className:"",right:Math.round(el.getBoundingClientRect().right),left:Math.round(el.getBoundingClientRect().left)})).filter(x=>x.right>width+1||x.left< -1).slice(0,8);
+  const offenders=[...document.querySelectorAll("body,body *")].map(el=>({tag:el.tagName,cls:typeof el.className==="string"?el.className:"",right:Math.round(el.getBoundingClientRect().right),left:Math.round(el.getBoundingClientRect().left),scroll:el.scrollWidth,client:el.clientWidth})).filter(x=>x.right>width+1||x.left< -1||(x.client>0&&x.scroll>x.client+1)).slice(0,16);
   return {scroll,width,offenders};
  });
  assert.ok(w.scroll<=w.width+1,"Authenticated workspace overflows viewport: "+engine+" "+new URL(page.url()).pathname+" "+JSON.stringify(w));
