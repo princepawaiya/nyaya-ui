@@ -21,6 +21,7 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
   await c.beginTransaction();
   const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);
   const app=apps[0];if(!app)throw Error("Unavailable");
+  if(invitationIsolatedDb())await (await import("./application-corrections")).guardCorrectionProgress(c,String(app.id));
   const [assignments]=await c.execute<RowDataPacket[]>("SELECT authority_reference FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[app.id,actor]);
   const authority=assignments[0]?.authority_reference??quorum;
   const [prior]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);

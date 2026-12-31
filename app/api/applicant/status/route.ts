@@ -1,3 +1,6 @@
+import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
+import {correctionEnabled} from "@/lib/correction-policy";
+import {publicCorrectionJourney} from "@/lib/application-corrections";
 import {NextResponse} from "next/server";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -8,7 +11,7 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"
 export async function GET(){return reply({available:enabled()});}
 export async function POST(req:Request){
  if(!enabled())return reply({ok:false},503);
- if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
+ if(!institutionalWriteOrigin(req.headers.get("origin"))||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  try{
  const c=await getPool().getConnection();
  try{
@@ -54,6 +57,9 @@ export async function POST(req:Request){
  const assessmentEnabled=process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED==="true"&&process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED==="true";
  let examination: {state:string;attemptNumber:number}|undefined;
  if(assessmentEnabled&&!awaiting){const [attempts]=await getPool().execute<RowDataPacket[]>("SELECT state,attempt_number FROM official_assessment_attempts WHERE application_id=? ORDER BY attempt_number DESC LIMIT 1",[id]);const a=attempts[0];if(a&&["authorized","started","submitted","expired","revoked"].includes(a.state))examination={state:String(a.state),attemptNumber:Number(a.attempt_number)};}
- return reply({ok:true,status,examination,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
+ let correction:Awaited<ReturnType<typeof publicCorrectionJourney>>;
+ if(correctionEnabled()){const c=await getPool().getConnection();try{await c.beginTransaction();const [verified]=await c.execute<RowDataPacket[]>("SELECT a.id FROM applications a JOIN applicant_tracking t ON t.application_id=a.id WHERE a.id=? AND t.access_hash=? FOR UPDATE",[id,actual]);if(!verified.length){await c.rollback();return reply({ok:false},404);}correction=await publicCorrectionJourney(c,String(id));await c.commit();}catch(e){await c.rollback();throw e;}finally{c.release();}}
+ if(correction?.active){status=correction.active.state==="open"?"Correction requested":"Corrected application received — awaiting scrutiny";examination=undefined;}
+ return reply({ok:true,status,correction,examination,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:correctionEnabled()?correction?.active?.state==="open":!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
  }catch{return reply({ok:false},503);}
 }
