@@ -32,7 +32,15 @@ function proxy(){
  });
 }
 async function visible(page,heading){await page.getByRole("heading",{name:heading}).waitFor({state:"visible",timeout:20000});}
-async function noOverflow(page){await page.waitForLoadState("networkidle",{timeout:20000});const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.width+1,"Authenticated workspace overflows viewport");}
+async function noOverflow(page){
+ await page.waitForLoadState("networkidle",{timeout:20000});
+ const w=await page.evaluate(()=>{
+  const width=document.documentElement.clientWidth,scroll=document.documentElement.scrollWidth;
+  const offenders=[...document.querySelectorAll("main *")].map(el=>({tag:el.tagName,cls:typeof el.className==="string"?el.className:"",right:Math.round(el.getBoundingClientRect().right),left:Math.round(el.getBoundingClientRect().left)})).filter(x=>x.right>width+1||x.left< -1).slice(0,8);
+  return {scroll,width,offenders};
+ });
+ assert.ok(w.scroll<=w.width+1,"Authenticated workspace overflows viewport: "+engine+" "+new URL(page.url()).pathname+" "+JSON.stringify(w));
+}
 async function main(){
  const db=await mysql.createConnection({host:"127.0.0.1",port:33078,user:"sam_ci",password:"synthetic-only",database:"sam_ci_invitation",timezone:"Z"});
  const server=proxy();let browser;

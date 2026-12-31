@@ -110,3 +110,13 @@ body {
 
 .sam-form-section label:has(input[type="checkbox"]){min-height:44px;align-items:center}
 .sam-portal .flex-1{min-width:0}
+
+
+/* V4 admin only: Safari/WebKit native controls and long institutional identifiers
+   must shrink inside the viewport, rather than widening the flex-column body. */
+.v4-admin-workspace{width:100%;min-width:0;overflow-wrap:anywhere}
+.v4-admin-workspace :where(section,article,header,form,fieldset,legend,label,div,nav,dl,dt,dd,ul,li,p){min-width:0;min-inline-size:0;max-width:100%}
+.v4-admin-workspace :where(input:not([type="checkbox"]):not([type="radio"]),select,textarea){min-width:0;min-inline-size:0;max-width:100%;box-sizing:border-box;font-size:16px}
+.v4-admin-workspace select,.v4-admin-workspace input[type="file"]{width:100%;max-width:100%}
+.v4-admin-workspace :where(button,a){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.v4-admin-workspace :where(input[type="checkbox"],input[type="radio"]){flex:none}
