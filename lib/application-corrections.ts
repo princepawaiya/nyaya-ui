@@ -9,6 +9,7 @@ import {correctionEnabled,correctionScope,type CorrectionScope} from "./correcti
 import {referenceValid} from "./applicant-recovery";
 import {readDocument} from "./private-document-storage";
 import {validDraftId} from "./invitation-drafts";
+import {pendingReopening,reopeningEnabled,assertBeforeProgress} from "./invitation-reopening-state";
 type State="open"|"resubmitted"|"accepted"|"returned"|"cancelled";
 type RequestRow=RowDataPacket&{id:string;state:State;scope_json:string|CorrectionScope;revision_id:string|null;public_message:string};
 export const parsedScope=(r:RequestRow)=>correctionScope(typeof r.scope_json==="string"?JSON.parse(r.scope_json):r.scope_json);
@@ -22,6 +23,10 @@ export async function activeCorrection(c:PoolConnection,appId:string){
  if(r.length>1)throw Error("Conflicting correction requests");return r[0]??null;
 }
 export async function guardCorrectionProgress(c:PoolConnection,appId:string){
+ if(await pendingReopening(c,appId))throw Error("Outstanding invitation reopening");
+ await guardCorrectionRequests(c,appId);
+}
+export async function guardCorrectionRequests(c:PoolConnection,appId:string){
  if(!await correctionSchema(c))return;
  const [rows]=await c.execute<RowDataPacket[]>("SELECT r.state FROM application_correction_requests r JOIN application_correction_events e ON e.request_id=r.id AND e.event='open' WHERE r.application_id=? ORDER BY e.id DESC LIMIT 1",[appId]);
  if(await activeCorrection(c,appId)||rows[0]?.state==="returned")throw Error("Outstanding applicant correction review");
@@ -29,7 +34,7 @@ export async function guardCorrectionProgress(c:PoolConnection,appId:string){
 }
 async function preReview(c:PoolConnection,id:string){
  const [r]=await c.execute<RowDataPacket[]>("SELECT (SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1) AS eligibility,EXISTS(SELECT 1 FROM application_assessment_records WHERE application_id=?) AS assessed,EXISTS(SELECT 1 FROM application_training_records WHERE application_id=?) AS trained,EXISTS(SELECT 1 FROM institutional_decisions WHERE application_id=?) AS decided,EXISTS(SELECT 1 FROM official_assessment_attempts WHERE application_id=?) AS attempted,EXISTS(SELECT 1 FROM invitation_handovers WHERE application_id=?) AS linked,EXISTS(SELECT 1 FROM institutional_certificates WHERE application_id=?) AS certified",Array(7).fill(id));
- const a=r[0];if(a.eligibility&&!["pending","clarification_required"].includes(a.eligibility)||["assessed","trained","decided","attempted","linked","certified"].some(k=>Number(a[k])))throw Error("Correction locked at later or linked workflow stage");
+ const a=r[0];if(Number(a.linked)){if(!reopeningEnabled()||!await pendingReopening(c,id))throw Error("Correction locked at later or linked workflow stage");await assertBeforeProgress(c,id);return;}if(a.eligibility&&!["pending","clarification_required"].includes(a.eligibility)||["assessed","trained","decided","attempted","linked","certified"].some(k=>Number(a[k])))throw Error("Correction locked at later or linked workflow stage");
 }
 export async function revisionCorrection(c:PoolConnection,id:string){
  const r=await activeCorrection(c,id);

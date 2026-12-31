@@ -1,6 +1,6 @@
 import {effectiveDocumentInventory} from "./effective-documents";
 import {correctionEnabled,validateScopedRevision} from "./correction-policy";
-import {revisionCorrection,parsedScope,completeCorrectionRevision} from "./application-corrections";
+import {revisionCorrection,parsedScope,completeCorrectionRevision,correctionSchema} from "./application-corrections";
 import {getPool} from "./mysql-pool";
 import {digest,same,codeValid,referenceValid} from "./applicant-recovery";
 import {validateApplication} from "./application-validation";
@@ -20,7 +20,8 @@ export async function loadRevisionState(c:PoolConnection,reference:string,code:s
  // A revision does not overwrite a determination. A fresh scrutiny request is required after each revision.
  const [last]=await c.execute<RowDataPacket[]>("SELECT EXISTS(SELECT 1 FROM application_revisions r WHERE r.application_id=? AND r.recorded_at>=COALESCE((SELECT MAX(recorded_at) FROM application_scrutiny WHERE application_id=?),'1000-01-01') AND r.recorded_at>=COALESCE((SELECT MAX(recorded_at) FROM application_eligibility_reviews WHERE application_id=?),'1000-01-01')) AS already",[a.id,a.id,a.id]);
  const correction=await revisionCorrection(c,String(a.id));
- return {correction,id:String(a.id),data:typeof a.applicant_data==="string"?JSON.parse(a.applicant_data):a.applicant_data,docs,acceptance:accept[0],allowed:correctionEnabled()?allowed&&!!correction:allowed&&!Number(last[0].already)};
+ let linked=false;if(await correctionSchema(c)){const [links]=await c.execute<RowDataPacket[]>("SELECT 1 FROM invitation_handovers WHERE application_id=?",[a.id]);linked=links.length>0;}
+ return {correction,id:String(a.id),data:typeof a.applicant_data==="string"?JSON.parse(a.applicant_data):a.applicant_data,docs,acceptance:accept[0],allowed:linked||correctionEnabled()?allowed&&!!correction:allowed&&!Number(last[0].already)};
 }
 export async function reviseApplication(reference:string,code:string,input:FormData,policies:Policies,presented:{rulesSha256:string;privacySha256:string},requestId:string,scan:(b:Buffer[])=>Promise<string>){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId))throw Error("Invalid revision request");

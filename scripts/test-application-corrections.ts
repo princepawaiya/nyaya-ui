@@ -91,6 +91,56 @@ async function main(){
   const req3=await openCorrection(registrar,b.reference,{fields:["city"],documents:[]},"New request");process.env.SAMANJASYA_CORRECTIONS_ENABLED="false";assert.ok(!correctionEnabled());await assert.rejects(check(b.reference,code),/disabled/);
   const c2=await pool.getConnection();try{await assert.rejects(guardCorrectionProgress(c2,b.id),/Outstanding/);}finally{c2.release();}
   process.env.SAMANJASYA_CORRECTIONS_ENABLED="true";await resolveCorrection(registrar,b.reference,req3.id,"cancelled","Withdrawn",true);
+  // Batch 8: real invitation approval + actual scoped applicant revision; no direct state forgery.
+  const migration=(await readFile("db/029_invitation_reopening_mariadb.sql","utf8")).replace(/^--.*$/gm,"");
+  for(let i=0;i<2;i++)for(const q of migration.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(q);
+  process.env.SAMANJASYA_INVITATION_REOPEN_ENABLED="true";
+  const {saveInvitationDraft,recordInvitationExemption}=await import("../lib/invitation-drafts");
+  const {assignDocumentOfficer,uploadInvitationDocument,downloadInvitationDocument,verifyInvitationDocument}=await import("../lib/invitation-documents");
+  const {assignRecommendationMember,reviewWorkspace,recordInvitationReview}=await import("../lib/invitation-review");
+  const {linkInvitation,handoverWorkspace,openLinkedReopening,reattestLinkedReopening}=await import("../lib/invitation-handover");
+  const member=await session("committee_member"),linked=await fixture();
+  const invitation={title:profile.title,firstName:profile.firstName,lastName:profile.lastName,email:profile.email,phone:profile.phone,address:"Synthetic address",postalAddress:"Synthetic address",city:profile.city,state:"Test state",pinCode:"000000",country:"India",category:"Advocate",qualification:"LL.B.",barStatus:"Enrolled",barCouncil:"Synthetic council",barRegistration:"SYNTHETIC",experienceYears:"15",organisation:"Test organisation",designation:"Test designation",panel:profile.panel};
+  const d=await saveInvitationDraft(admin,undefined,undefined,invitation);
+  await recordInvitationExemption(registrar,d.id,1,{scope:"assessment",outcome:"authorized",ruleReference:"Synthetic rule",authorityReference:"Synthetic authority",reasons:"Synthetic rationale"});
+  await assignDocumentOfficer(registrar,d.id,officer.userId);
+  const tok=async()=>(await reviewWorkspace(registrar,d.id)).token;
+  await assignRecommendationMember(registrar,d.id,await tok(),member.userId,"Synthetic delegation");
+  for(const cat of ["photograph","cv","qualifications","experience","barRegistration"] as const){const doc=await uploadInvitationDocument(admin,d.id,cat,cat==="photograph"?Buffer.from("89504e470d0a1a0a","hex"):Buffer.from("%PDF-1.4\nsynthetic\n%%EOF"),async()=>"clean" as const);await downloadInvitationDocument(officer,d.id,doc.id);await verifyInvitationDocument(officer,d.id,doc.id,"verified","Synthetic verified");}
+  const approve=async()=>{await recordInvitationReview(officer,d.id,await tok(),"scrutiny","cleared","Synthetic clearance");await recordInvitationReview(member,d.id,await tok(),"recommendation","recommended","Synthetic recommendation");await recordInvitationReview(registrar,d.id,await tok(),"registrar","approved","Synthetic approval");};
+  await approve();
+  await linkInvitation(registrar,d.id,await tok(),linked.reference,"Synthetic consent","test-only");
+  const [originalLink]=await pool.execute<RowDataPacket[]>("SELECT * FROM invitation_handovers WHERE draft_id=?",[d.id]);
+  let ws=await handoverWorkspace(registrar,d.id);assert.ok(ws.linked&&ws.current&&ws.canOpen&&ws.formalExemption);
+  await assert.rejects(openCorrection(registrar,linked.reference,{fields:["city"],documents:[]},"Not reopened"),/locked/);
+  await assert.rejects(openLinkedReopening(officer,d.id,await tok(),"Wrong role"));
+  await assert.rejects(openLinkedReopening(registrar,d.id,"stale","Invalid token"),/Review changed/);
+  const reopen=await openLinkedReopening(registrar,d.id,await tok(),"Applicant requested correction");
+  await assert.rejects(openLinkedReopening(registrar,d.id,await tok(),"Duplicate"),/Outstanding/);
+  ws=await handoverWorkspace(registrar,d.id);assert.ok(ws.linked&&!ws.current&&ws.pending?.id===reopen.reopeningId);
+  await assert.rejects(recordReview(registrar,linked.reference,eligibility),/Outstanding invitation reopening/);
+  await assert.rejects(reattestLinkedReopening(registrar,d.id,reopen.reopeningId,await tok(),"Fresh consent","test-only"),/Fresh accepted correction/);
+  process.env.SAMANJASYA_INVITATION_REOPEN_ENABLED="false";
+  await assert.rejects(openCorrection(registrar,linked.reference,{fields:["city"],documents:[]},"Disabled"),/locked/);
+  await assert.rejects(recordReview(registrar,linked.reference,eligibility),/Outstanding invitation reopening/);
+  process.env.SAMANJASYA_INVITATION_REOPEN_ENABLED="true";
+  const target=await openCorrection(registrar,linked.reference,{fields:["city"],documents:[]},"Correct city");
+  assert.ok((await check(linked.reference,code))?.allowed);
+  assert.ok((await reviseApplication(linked.reference,code,form("New city",profile.email,false),policies,presented,randomUUID(),async()=>"clean")).ok);
+  await resolveCorrection(registrar,linked.reference,target.id,"accepted","Corrected city verified",true);
+  assert.equal((await check(linked.reference,code))?.allowed,false);
+  await assert.rejects(reattestLinkedReopening(registrar,d.id,reopen.reopeningId,await tok(),"Fresh consent","test-only"),/Fresh invitation approval/);
+  // Even identical current profile needs an independent new review chain.
+  await approve();
+  await assert.rejects(reattestLinkedReopening(registrar,d.id,reopen.reopeningId,await tok(),"Fresh consent","wrong"),/Rules mismatch/);
+  await reattestLinkedReopening(registrar,d.id,reopen.reopeningId,await tok(),"Fresh consent","test-only");
+  ws=await handoverWorkspace(registrar,d.id);assert.ok(ws.linked&&ws.current&&!ws.pending&&!ws.formalExemption);
+  const [unchangedLink]=await pool.execute<RowDataPacket[]>("SELECT * FROM invitation_handovers WHERE draft_id=?",[d.id]);assert.deepEqual(unchangedLink,originalLink);
+  await assert.rejects(reattestLinkedReopening(registrar,d.id,reopen.reopeningId,await tok(),"Duplicate","test-only"),/Reopening changed/);
+  await recordReview(registrar,linked.reference,eligibility);
+  await assert.rejects(openLinkedReopening(registrar,d.id,await tok(),"Progressed"),/already progressed/);
+  const [ledger]=await pool.execute<RowDataPacket[]>("SELECT r.reopening_id,t.approval_event_id,t.exemption_event_id FROM invitation_reopenings r JOIN invitation_reattestations t ON t.reopening_id=r.reopening_id WHERE r.application_id=?",[linked.id]);assert.equal(ledger.length,1);assert.notEqual(ledger[0].approval_event_id,originalLink[0].approval_event_id);assert.equal(ledger[0].exemption_event_id,null);
+  console.log("PASS: B8 controlled reopening, fresh correction and independently renewed approval, original link preserved, old exemption not inherited, progression locks and disabled flag fail-closed.");
   const [after]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(after,sentinel);
   console.log("PASS: effective document projection, historical access, second replacement, retention protection, targeted request and assignment, protected fields, native revision snapshots, scanner rejection, replacement preservation, re-verification, race prevention, feature isolation, public journey and sentinel integrity.");
  }finally{await pool.end();await rm(storage,{recursive:true,force:true});}

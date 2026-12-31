@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
-import {handoverAccess,handoverWorkspace,linkInvitation} from "@/lib/invitation-handover";
+import {handoverAccess,handoverWorkspace,linkInvitation,openLinkedReopening,reattestLinkedReopening} from "@/lib/invitation-handover";
 import {institutionalWriteOrigin,invitationIsolatedDb} from "@/lib/invitation-isolation";
 import {recordReview} from "@/lib/review-records";
 export const runtime="nodejs";
@@ -30,6 +30,8 @@ export async function POST(req:NextRequest){
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(!b||typeof b!=="object"||Array.isArray(b)||typeof b.id!=="string")return reply({ok:false},400);
  if(b.action==="link"&&b.confirmed===true)return reply({ok:true,result:await linkInvitation(s,b.id,b.token,b.reference,b.consent,b.rulesVersion)},201);
+ if(b.action==="reopen"&&b.confirmed===true)return reply({ok:true,result:await openLinkedReopening(s,b.id,b.token,b.reason)},201);
+ if(b.action==="reattest"&&b.confirmed===true)return reply({ok:true,result:await reattestLinkedReopening(s,b.id,b.reopeningId,b.token,b.consent,b.rulesVersion)},201);
  if(b.action==="exempt"&&b.confirmed===true){
  const w=await handoverWorkspace(s,b.id);
  if(!w.linked||!w.current||!w.formalExemption)throw Error("Current formal exemption evidence required");

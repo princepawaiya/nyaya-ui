@@ -1,7 +1,7 @@
 import "server-only";
 import {effectiveDocumentInventory} from "./effective-documents";
-import {guardCorrectionProgress} from "./application-corrections";
-import {createHash} from "node:crypto";
+import {guardCorrectionProgress,guardCorrectionRequests} from "./application-corrections";
+import {createHash,randomUUID} from "node:crypto";
 import type {PoolConnection,RowDataPacket} from "mysql2/promise";
 import type {VerifiedSession} from "./admin-authorization";
 import {getPool} from "./mysql-pool";
@@ -13,6 +13,7 @@ import {invitationIsolatedDb as isolated} from "./invitation-isolation";
 
 // No lookup against the production schema, even if this candidate is built there.
 // The synthetic database always enforces linked record guards, including when the UI flag is off.
+import {reopeningEnabled,reopeningSchema,pendingReopening,effectiveHandover,assertBeforeProgress} from "./invitation-reopening-state";
 const enabled=()=>invitationEnabled()&&isolated();
 const validReference=(ref:unknown):ref is string=>typeof ref==="string"&&/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(ref);
 const hash=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
@@ -69,7 +70,8 @@ type GuardAction={kind:"review";review:{kind:string;outcome:string;rulesVersion?
 // Only linked synthetic applications receive additional gates. Unlinked legacy records are unchanged.
 export async function guardInvitationHandover(c:PoolConnection,s:VerifiedSession,appId:string,action:GuardAction){
  if(!isolated())return;
- const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM invitation_handovers WHERE application_id=?",[appId]);const link=rows[0];if(!link)return;
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM invitation_handovers WHERE application_id=?",[appId]);const original=rows[0];if(!original)return;
+ if(await pendingReopening(c,appId))throw Error("Outstanding invitation reopening");const link=await effectiveHandover(c,original);
  if(!enabled())throw Error("Invitation workflow disabled");
  const st=await approvedInvitationState(c,String(link.draft_id));const app=await application(c,appId);
  if(st.approvalId!==link.approval_event_id||st.snapshot!==link.snapshot||app.snapshot!==link.application_snapshot||!matchingIdentity(st.profile,app.data))throw Error("Invitation or application changed; controlled review required");
@@ -93,6 +95,50 @@ export async function guardInvitationHandover(c:PoolConnection,s:VerifiedSession
  if(elig[0]?.outcome!=="eligible"||training[0]?.outcome!=="completed"||!["passed","exempted"].includes(a?.outcome))throw Error("Prerequisites incomplete");
  if(a.outcome==="exempted"&&(!formal||a.rules_version!==formal.rulesVersion||a.authority_reference!==formal.authorityReference||a.reasons!==formal.reasons))throw Error("Formal exemption mismatch");
 }
+// Lock the existing application before any mutation of its reopening ledger.
+async function lockedLink(c:PoolConnection,id:string){
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM invitation_handovers WHERE draft_id=?",[id]);if(!rows.length)throw Error("Linked application required");
+ const link=rows[0];await application(c,String(link.application_id));return link;
+}
+async function correctionAnchor(c:PoolConnection,appId:string){
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT COALESCE(MAX(e.id),0) AS anchor FROM application_correction_events e JOIN application_correction_requests r ON r.id=e.request_id WHERE r.application_id=?",[appId]);return String(rows[0].anchor);
+}
+export async function openLinkedReopening(s:VerifiedSession,id:string,token:unknown,reason:unknown){
+ if(!reopeningEnabled()||!validDraftId(id))throw Error("Reopening disabled");const note=reviewReason(reason);
+ return tx(async c=>{if(!await reopeningSchema(c))throw Error("Reopening schema unavailable");const original=await lockedLink(c,id),appId=String(original.application_id),name=await activeRegistrar(c,s);
+ await assertBeforeProgress(c,appId);await guardCorrectionProgress(c,appId);
+ const l=await effectiveHandover(c,original),app=await application(c,appId),st=await approvedInvitationState(c,id);
+ if(token!==st.token)throw Error("Review changed");
+ if(s.userId===st.officerId||s.userId===st.memberId)throw Error("Independent registrar required");
+ if(app.snapshot!==l.application_snapshot||!matchingIdentity(st.profile,app.data))throw Error("Application snapshot changed");
+ const reopeningId=randomUUID();
+ await c.execute("INSERT INTO invitation_reopenings(reopening_id,draft_id,application_id,prior_approval_id,prior_application_snapshot,correction_anchor,registrar_id,registrar_name,encrypted_reason) VALUES(?,?,?,?,?,?,?,?,?)",[reopeningId,id,appId,st.approvalId,app.snapshot,await correctionAnchor(c,appId),s.userId,name,sealInvitation(note,id+":"+reopeningId+":reopening")]);
+ await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'invitation_reopening_opened')",[appId,s.userId]);return {reopeningId};
+ });
+}
+export async function reattestLinkedReopening(s:VerifiedSession,id:string,reopeningId:unknown,token:unknown,consent:unknown,confirmedRulesVersion:unknown){
+ if(!reopeningEnabled()||!validDraftId(id)||!validDraftId(reopeningId))throw Error("Reopening disabled");const legal=reviewReason(consent);
+ return tx(async c=>{const original=await lockedLink(c,id),appId=String(original.application_id),name=await activeRegistrar(c,s);
+ await assertBeforeProgress(c,appId);const r=await pendingReopening(c,appId);if(!r||r.reopening_id!==reopeningId||r.draft_id!==id)throw Error("Reopening changed");
+ await guardCorrectionRequests(c,appId);
+ const [corrections]=await c.execute<RowDataPacket[]>("SELECT r.state,r.id,e.id AS open_id,(SELECT MAX(x.id) FROM application_correction_events x WHERE x.request_id=r.id AND x.event='accepted') AS accepted_id,(SELECT MAX(x.recorded_at) FROM application_correction_events x WHERE x.request_id=r.id AND x.event='accepted') AS accepted_at FROM application_correction_requests r JOIN application_correction_events e ON e.request_id=r.id AND e.event='open' WHERE r.application_id=? AND e.id>? ORDER BY e.id DESC LIMIT 1",[appId,r.correction_anchor]);
+ const correction=corrections[0];if(!correction||correction.state!=="accepted"||!correction.accepted_id)throw Error("Fresh accepted correction required");
+ const app=await application(c,appId),st=await approvedInvitationState(c,id);
+ if(token!==st.token)throw Error("Review changed");
+ if(st.approvalId===r.prior_approval_id)throw Error("Fresh invitation approval required");
+ // Every stage in the new approval chain must have been recorded after the accepted correction.
+ const [fresh]=await c.execute<RowDataPacket[]>("SELECT a.id FROM invitation_review_events a JOIN invitation_review_events m ON m.id=a.prior_event_id JOIN invitation_review_events o ON o.id=m.prior_event_id JOIN invitation_review_events olda ON olda.id=? JOIN invitation_review_events oldm ON oldm.id=olda.prior_event_id WHERE a.id=? AND a.draft_id=? AND m.draft_id=? AND o.draft_id=? AND m.id<>oldm.id AND o.id<>oldm.prior_event_id AND a.recorded_at>=? AND m.recorded_at>=? AND o.recorded_at>=?",[r.prior_approval_id,st.approvalId,id,id,id,correction.accepted_at,correction.accepted_at,correction.accepted_at]);if(!fresh.length)throw Error("Fresh invitation review required");
+ if(s.userId===st.officerId||s.userId===st.memberId)throw Error("Independent registrar required");
+ if(!matchingIdentity(st.profile,app.data)||confirmedRulesVersion!==app.rulesVersion)throw Error("Applicant identity or accepted Rules mismatch");
+ const e=await exemption(c,id,st.revision,app.rulesVersion);
+ // Previous formal evidence is not carried forward; a newly authorized revision is necessary.
+ const prior=await effectiveHandover(c,original);
+ const [newEvidence]=e?await c.execute<RowDataPacket[]>("SELECT id FROM invitation_draft_events WHERE id=? AND draft_id=? AND recorded_at>=?",[e.eventId,id,correction.accepted_at]):[[]];
+ const formal=e&&String(prior.exemption_event_id)!==e.eventId&&newEvidence.length?e:null;
+ await c.execute("INSERT INTO invitation_reattestations(reopening_id,approval_event_id,snapshot,application_snapshot,exemption_event_id,correction_event_id,registrar_id,registrar_name,encrypted_consent_reference) VALUES(?,?,?,?,?,?,?,?,?)",[reopeningId,st.approvalId,st.snapshot,app.snapshot,formal?.eventId??null,correction.accepted_id,s.userId,name,sealInvitation(legal,id+":"+reopeningId+":reattestation")]);
+ await c.execute("INSERT INTO application_audit(application_id,actor_id,event_type) VALUES(?,?,'invitation_reopening_reattested')",[appId,s.userId]);return {reference:app.reference};
+ });
+}
 export async function handoverWorkspace(s:VerifiedSession,id:string){
  if(!validDraftId(id))throw Error("Invalid draft");
  return tx(async c=>{await activeRegistrar(c,s);
@@ -100,9 +146,12 @@ export async function handoverWorkspace(s:VerifiedSession,id:string){
  const l=rows[0];
  if(!l){const st=await approvedInvitationState(c,id);return {id,token:st.token,linked:false as const};}
  // Read current evidence without altering any records.
- const app=await application(c,String(l.application_id));const st=await approvedInvitationState(c,id);
- const current=st.approvalId===l.approval_event_id&&st.snapshot===l.snapshot&&app.snapshot===l.application_snapshot;
- const e=await exemption(c,id,st.revision,app.rulesVersion);
- return {id,linked:true as const,reference:app.reference,current,recordedAt:l.recorded_at,registrarName:l.registrar_name,formalExemption:current&&e&&String(l.exemption_event_id)===e.eventId?e:null};
+ const app=await application(c,String(l.application_id)),effective=await effectiveHandover(c,l),pending=await pendingReopening(c,String(l.application_id));
+ let st:Awaited<ReturnType<typeof approvedInvitationState>>|null=null;
+ try{st=await approvedInvitationState(c,id);}catch(e){if(!(e instanceof Error)||e.message!=="Current invitation approval required")throw e;}
+ const current=!!st&&!pending&&st.approvalId===effective.approval_event_id&&st.snapshot===effective.snapshot&&app.snapshot===effective.application_snapshot&&matchingIdentity(st.profile,app.data);
+ const e=st?await exemption(c,id,st.revision,app.rulesVersion):null;
+ let canOpen=false;if(reopeningEnabled()&&await reopeningSchema(c)&&!pending&&st&&app.snapshot===effective.application_snapshot){try{await assertBeforeProgress(c,String(l.application_id));await guardCorrectionRequests(c,String(l.application_id));canOpen=true;}catch{/* locked */}}
+ return {id,linked:true as const,reference:app.reference,current,recordedAt:effective.recorded_at,registrarName:effective.registrar_name,token:st?.token??null,canOpen,reopeningEnabled:reopeningEnabled(),pending:pending?{id:String(pending.reopening_id),openedAt:pending.recorded_at,openedBy:pending.registrar_name}:null,formalExemption:current&&e&&String(effective.exemption_event_id)===e.eventId?e:null};
  });
 }
