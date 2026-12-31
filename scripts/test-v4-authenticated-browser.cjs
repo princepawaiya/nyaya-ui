@@ -85,7 +85,9 @@ async function main(){
     await page.getByRole("link",{name:"Manage invitation documents"}).click();
     await visible(page,"Invitation documents");await visible(page,"Profile document checklist");await noOverflow(page);
     await page.goto(base+"/admin/invitation-review?draft="+encodeURIComponent(f.draft));
-    await visible(page,"Institutional invitation review");await visible(page,"Current review stages");await visible(page,"Review history");await noOverflow(page);
+    await visible(page,"Institutional invitation review");await visible(page,"Current review stages");await visible(page,"Review history");
+    const registrarStage=page.getByRole("radio",{name:"Registrar / Acting Registrar invitation approval",exact:true});await registrarStage.waitFor({state:"visible"});assert.ok(await registrarStage.isChecked());
+    const refused=page.getByRole("radio",{name:"refused",exact:true});await refused.check();assert.ok(await refused.isChecked());await noOverflow(page);
     await page.goto(base+"/admin/invitation-handover?draft="+encodeURIComponent(f.draft));
     await visible(page,"Institutional handover");await visible(page,"Linked application");await noOverflow(page);
     await page.goto(base+"/admin/corrections?reference="+encodeURIComponent(f.reference));
