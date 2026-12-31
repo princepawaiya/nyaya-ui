@@ -44,7 +44,7 @@ export default function InvitationWorkspace({canRecordExemption}:{canRecordExemp
  const update=(k:keyof ExemptionEvidence,v:string)=>setEvidence(old=>({...old,[k]:v}) as ExemptionEvidence);
  return <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-5"><header className="rounded-xl bg-[#102b40] text-white p-6"><p className="text-sm text-[#e4cc98]">Institutional Administration</p><h1 className="text-2xl font-bold">Invitation-based empanelment</h1><p className="mt-2 text-sm">Staging intake workspace. Draft only; no appointment or email is issued.</p></header>
  <section className="bg-white border rounded-xl p-4 md:p-6"><div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="font-bold text-lg">Invitation drafts</h2><button type="button" disabled={busy} onClick={start} className="bg-[#102b40] text-white px-4 py-3 rounded-lg">Invite to be an Arbitrator</button></div>
- <p className="text-sm mt-2">Drafts remain separate from submitted applications until the controlled handover is implemented.</p>
+ <p className="text-sm mt-2">Drafts remain separate from submitted applications until the Registrar completes the controlled handover.</p>
  <ul className="mt-4 space-y-2">{drafts.map(d=><li key={d.id}><button disabled={busy} className="border rounded p-3 w-full text-left break-all" onClick={()=>void load(d.id)}><strong>{d.id}</strong><span className="block text-sm">Revision {d.revision} · {date(d.updatedAt)}</span></button></li>)}</ul>{!drafts.length&&<p className="text-sm mt-3">No invitation drafts.</p>}</section>
  {editing&&<section className="bg-white border rounded-xl p-4 md:p-6 space-y-4">
  <h2 className="text-lg font-bold">{current?"Edit invitation draft":"New invitation draft"}</h2>

@@ -47,7 +47,7 @@ jobs:
         if: github.ref == 'refs/heads/empanelment-v4.0-staging'
         run: |
           docker run --rm -d --name sam-ci-invitations -e MARIADB_ROOT_PASSWORD=synthetic-root -e MARIADB_DATABASE=sam_ci_invitation -e MARIADB_USER=sam_ci -e MARIADB_PASSWORD=synthetic-only -p 127.0.0.1:33078:3306 mariadb:11.4
-          trap 'docker rm -f sam-ci-invitations >/dev/null 2>&1 || true; rm -rf .ci-invitations' EXIT
+          trap 'status=$?; rm -rf .ci-invitations; if [ "$status" -ne 0 ]; then docker rm -f sam-ci-invitations >/dev/null 2>&1 || true; fi' EXIT
           for i in $(seq 1 60); do
             if docker exec sam-ci-invitations healthcheck.sh --connect --innodb_initialized; then break; fi
             sleep 2
@@ -65,6 +65,15 @@ jobs:
           node .ci-invitations/scripts/test-application-communications.js
           npx tsc scripts/test-application-corrections.ts --outDir .ci-invitations --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
           node .ci-invitations/scripts/test-application-corrections.js
+          node scripts/test-v4-release-schema.cjs migration
+          umask 077
+          docker exec sam-ci-invitations mariadb-dump -uroot -psynthetic-root --single-transaction --quick --skip-add-drop-table sam_ci_invitation > /tmp/sam-v4-synthetic-backup.sql
+          test -s /tmp/sam-v4-synthetic-backup.sql
+          sha256sum /tmp/sam-v4-synthetic-backup.sql > /tmp/sam-v4-synthetic-backup.sha256
+          sha256sum -c /tmp/sam-v4-synthetic-backup.sha256
+          docker exec sam-ci-invitations mariadb -uroot -psynthetic-root -e "CREATE DATABASE sam_ci_invitation_restore CHARACTER SET utf8mb4; GRANT SELECT ON sam_ci_invitation_restore.* TO 'sam_ci'@'%';"
+          docker exec -i sam-ci-invitations mariadb -uroot -psynthetic-root sam_ci_invitation_restore < /tmp/sam-v4-synthetic-backup.sql
+          node scripts/test-v4-release-schema.cjs restore
       - name: Private cron wrapper security tests
         run: npm run test:cron
       - run: npm run build
@@ -103,3 +112,41 @@ jobs:
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin/corrections)" = 404
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=chromium node scripts/test-portal-browser.cjs
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=webkit node scripts/test-portal-browser.cjs
+
+      - name: V4 authenticated desktop and mobile acceptance (HTTPS loopback)
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        env:
+          DB_HOST: '127.0.0.1'
+          DB_PORT: '33078'
+          DB_NAME: sam_ci_invitation
+          DB_USER: sam_ci
+          DB_PASSWORD: synthetic-only
+          SAMANJASYA_ADMIN_LOGIN_ENABLED: 'true'
+          SAMANJASYA_INVITATIONS_ENABLED: 'true'
+          SAMANJASYA_INVITATION_KEY: '0707070707070707070707070707070707070707070707070707070707070707'
+          SAMANJASYA_STORAGE_KEY: '0808080808080808080808080808080808080808080808080808080808080808'
+          SAMANJASYA_INVITATION_ORIGIN: 'https://127.0.0.1:3443'
+          SAMANJASYA_COMMUNICATIONS_ENABLED: 'true'
+          SAMANJASYA_CORRECTIONS_ENABLED: 'true'
+          SAMANJASYA_APPLICANT_TRACKING_ENABLED: 'true'
+          SAMANJASYA_PROGRESS_UPDATES_ENABLED: 'true'
+          SAMANJASYA_INVITATION_REOPEN_ENABLED: 'true'
+          SAMANJASYA_SYNTHETIC_SMTP_ENABLED: 'false'
+        run: |
+          umask 077
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout /tmp/sam-v4-browser-key.pem -out /tmp/sam-v4-browser-cert.pem >/dev/null 2>&1
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001 > /tmp/sam-v4-browser-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -f /tmp/sam-v4-browser-key.pem /tmp/sam-v4-browser-cert.pem /tmp/sam-v4-browser-server.log' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3001 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:3001 >/dev/null
+          NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=chromium node scripts/test-v4-authenticated-browser.cjs
+          NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=webkit node scripts/test-v4-authenticated-browser.cjs
+      - name: Dispose V4 synthetic fixtures
+        if: always() && github.ref == 'refs/heads/empanelment-v4.0-staging'
+        run: |
+          docker rm -f sam-ci-invitations >/dev/null 2>&1 || true
+          rm -f /tmp/sam-v4-synthetic-backup.sql /tmp/sam-v4-synthetic-backup.sha256 /tmp/sam-v4-browser-key.pem /tmp/sam-v4-browser-cert.pem /tmp/sam-v4-browser-server.log
