@@ -1,3 +1,4 @@
+import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
@@ -5,7 +6,7 @@ import {recordInstitutionalDecision} from "../../../../lib/institutional-decisio
 export const runtime="nodejs";
 export async function POST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin")))return reply(403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"))return reply(403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply(415);

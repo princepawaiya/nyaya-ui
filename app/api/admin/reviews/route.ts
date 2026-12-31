@@ -1,3 +1,4 @@
+import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
@@ -5,7 +6,7 @@ import {recordReview} from "../../../../lib/review-records";
 export const runtime="nodejs";
 export async function POST(req:NextRequest){
  const reply=(status:number,message?:string)=>NextResponse.json({ok:status===201,message},{status,headers:{"Cache-Control":"no-store"}});
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403,"Review recording is disabled or request origin is invalid.");
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin")))return reply(403,"Review recording is disabled or request origin is invalid.");
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="assessment_officer"))return reply(403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply(415);

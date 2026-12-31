@@ -1,3 +1,4 @@
+import {invitationIsolatedDb} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import type {VerifiedSession} from "./admin-authorization";
 import type {RowDataPacket} from "mysql2";
@@ -34,6 +35,7 @@ export async function recordReview(session:VerifiedSession,reference:string,revi
   await c.beginTransaction();
   const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!rows.length)throw Error("Application unavailable");
   const id=rows[0].id;
+  if(invitationIsolatedDb())await (await import("./invitation-handover")).guardInvitationHandover(c,session,String(id),{kind:"review",review});
   if(!session.roles.includes("registrar")){const [assigned]=await c.execute<RowDataPacket[]>("SELECT account_id FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[id,session.userId]);if(!assigned.length)throw Error("Application unavailable");}
   const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
   if(final.length&&final[0].outcome!=="deferred")throw Error("Final institutional decision recorded");

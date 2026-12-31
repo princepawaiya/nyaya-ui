@@ -1,3 +1,4 @@
+import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
@@ -6,7 +7,7 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 export async function POST(req:NextRequest){
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({message:"Official assessment unavailable"},403);
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin")))return reply({message:"Official assessment unavailable"},403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.includes("registrar"))return reply({message:"Access denied"},403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"JSON required"},415);

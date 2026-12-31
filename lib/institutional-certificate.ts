@@ -2,6 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {empanelmentNumber} from "./empanelment-number";
 import {renderEmpanelmentCertificate} from "./certificate-layout";
+import {invitationIsolatedDb} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {validateSignatories} from "./institutional-options";
@@ -22,6 +23,7 @@ export async function certificateAction(session:VerifiedSession,reference:string
  if(!d||d.outcome!=="approved")throw Error("Approved decision required");
  const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
  if(input.action==="issue"||input.action==="preview"||input.action==="reissue"){
+ if(invitationIsolatedDb())await (await import("./invitation-handover")).guardInvitationHandover(c,session,String(app.id),{kind:"certificate"});
  const previous=certs[0],reissue=input.action==="reissue";
  if(input.action==="issue"&&previous||input.action==="preview"&&previous&&!previous.revoked_at||reissue&&(!previous||!previous.revoked_at))throw Error("Invalid certificate state");
  const reason=input.reason;

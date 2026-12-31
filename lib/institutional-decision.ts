@@ -1,5 +1,6 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
+import {invitationIsolatedDb} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {structuredDecision} from "./institutional-options";
@@ -28,6 +29,7 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
   if(attempts.length)throw Error("Official assessment workflow locked");
   let panel:string|null=null,number:string|null=null,start:string|null=null,end:string|null=null;
   if(outcome==="approved"){
+   if(invitationIsolatedDb())await (await import("./invitation-handover")).guardInvitationHandover(c,session,String(app.id),{kind:"decision",panel:input.panel});
    const [e]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
    const [a]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_assessment_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
    const [t]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_training_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);

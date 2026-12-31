@@ -1,4 +1,5 @@
 import {randomUUID} from "node:crypto";
+import {invitationIsolatedDb} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import {defaults,generatePaper,type Question} from "./assessment-engine";
 import type {VerifiedSession} from "./admin-authorization";
@@ -13,6 +14,7 @@ export async function authorizeOfficialAssessment(session:VerifiedSession,refere
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);
  if(!apps.length)throw Error("Application unavailable");
  const id=apps[0].id;
+ if(invitationIsolatedDb())await (await import("./invitation-handover")).guardInvitationHandover(c,session,String(id),{kind:"review",review:{kind:"assessment",outcome:"pending"}});
  const [acceptance]=await c.execute<RowDataPacket[]>("SELECT rules_version FROM application_acceptances WHERE application_id=?",[id]);
  const [elig]=await c.execute<RowDataPacket[]>("SELECT outcome,rules_version FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[id]);
  if(elig[0]?.outcome!=="eligible")throw Error("Eligibility prerequisite not met");

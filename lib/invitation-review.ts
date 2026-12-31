@@ -30,7 +30,7 @@ async function activeRole(c:PoolConnection,id:string|null,role:string){
 function eventOf(r:RowDataPacket):ReviewEvent{
  return {id:String(r.id),stage:r.stage as ReviewStage,outcome:r.outcome as ReviewOutcome,snapshot:String(r.snapshot),assignmentId:r.recommendation_assignment_id==null?null:String(r.recommendation_assignment_id),priorEventId:r.prior_event_id??null,actorId:String(r.actor_id)};
 }
-async function state(c:PoolConnection,a:Actor,id:string){
+async function state(c:PoolConnection,a:Actor|null,id:string){
  if(!validDraftId(id))throw Error("Not found");
  // Shared draft lock serializes all profile, document, assignment and stage writes.
  const [drafts]=await c.execute<RowDataPacket[]>("SELECT revision,payload FROM invitation_drafts WHERE id=? FOR UPDATE",[id]);if(!drafts.length)throw Error("Not found");
@@ -41,7 +41,7 @@ async function state(c:PoolConnection,a:Actor,id:string){
  const officerId=await activeRole(c,rawOfficer,"scrutiny_officer")?String(rawOfficer):null;
  const memberId=await activeRole(c,rawMember,"committee_member")?String(rawMember):null;
  const assignmentId=recommendation[0]?String(recommendation[0].id):null;
- if(!admin(a)&&!(has(a,"scrutiny_officer")&&a.id===officerId)&&!(has(a,"committee_member")&&a.id===memberId))throw Error("Access denied");
+ if(a&&!admin(a)&&!(has(a,"scrutiny_officer")&&a.id===officerId)&&!(has(a,"committee_member")&&a.id===memberId))throw Error("Access denied");
  const profile=openInvitation(Buffer.from(drafts[0].payload),id+":profile") as Record<string,unknown>;
  const [rows]=await c.execute<RowDataPacket[]>("SELECT d.id,d.category,d.version,d.sha256,e.id AS event_id,e.outcome,e.actor_id FROM invitation_documents d LEFT JOIN invitation_document_events e ON e.id=(SELECT MAX(x.id) FROM invitation_document_events x WHERE x.document_id=d.id AND x.action='verification') WHERE d.draft_id=? AND d.version=(SELECT MAX(v.version) FROM invitation_documents v WHERE v.draft_id=d.draft_id AND v.category=d.category) ORDER BY d.category",[id]);
  const docs=rows.map(r=>({id:String(r.id),category:String(r.category),version:Number(r.version),hash:String(r.sha256),eventId:r.event_id==null?null:String(r.event_id),outcome:r.outcome??null,officerId:r.actor_id??null}));
@@ -97,4 +97,11 @@ export async function recordInvitationReview(s:VerifiedSession,id:string,token:u
  const eventId=randomUUID();
  await c.execute("INSERT INTO invitation_review_events(id,draft_id,stage,outcome,snapshot,recommendation_assignment_id,prior_event_id,actor_id,actor_name,actor_role,encrypted_reasons) VALUES(?,?,?,?,?,?,?,?,?,?,?)",[eventId,id,stage,outcome,st.snapshot,stage==="scrutiny"?null:st.assignmentId,prior,a.id,a.name,role,sealInvitation(reason,id+":"+eventId+":review")]);
  return {id:eventId};});
+}
+
+// Internal transaction helper; never expose this unscoped read via an API.
+export async function approvedInvitationState(c:PoolConnection,id:string){
+ const st=await state(c,null,id);
+ if(!st.readiness.ready||st.effective.registrar?.outcome!=="approved"||st.effective.recommendation?.outcome!=="recommended")throw Error("Current invitation approval required");
+ return {profile:st.profile,revision:st.revision,snapshot:st.snapshot,token:st.token,approvalId:st.effective.registrar.id,officerId:st.officerId,memberId:st.memberId};
 }

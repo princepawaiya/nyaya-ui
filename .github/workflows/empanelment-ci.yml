@@ -59,6 +59,8 @@ jobs:
           node .ci-invitations/scripts/test-invitation-documents.js
           npx tsc scripts/test-invitation-review.ts --outDir .ci-invitations --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
           node .ci-invitations/scripts/test-invitation-review.js
+          npx tsc scripts/test-invitation-handover.ts --outDir .ci-invitations --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+          node .ci-invitations/scripts/test-invitation-handover.js
       - name: Private cron wrapper security tests
         run: npm run test:cron
       - run: npm run build
@@ -82,5 +84,7 @@ jobs:
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin/invitation-documents)" = 404
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/admin/invitation-review)" = 403
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin/invitation-review)" = 404
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/admin/invitation-handover)" = 403
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin/invitation-handover)" = 404
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=chromium node scripts/test-portal-browser.cjs
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=webkit node scripts/test-portal-browser.cjs

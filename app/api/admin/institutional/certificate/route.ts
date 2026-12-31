@@ -1,3 +1,4 @@
+import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../../lib/mysql-admin-session";
@@ -11,7 +12,7 @@ async function sessionFor(req:NextRequest){
 }
 export async function POST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers});
- if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
+ if(!institutionalWriteOrigin(req.headers.get("origin")))return reply(403);
  const session=await sessionFor(req);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"))return reply(403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply(415);
