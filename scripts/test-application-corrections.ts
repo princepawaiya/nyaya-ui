@@ -17,11 +17,14 @@ async function main(){
  const {getPool}=await import("../lib/mysql-pool"),{storeDocument,readDocument}=await import("../lib/private-document-storage");
  const {openCorrection,resolveCorrection,correctionWorkspace,publicCorrectionJourney,downloadCorrectionEvidence,guardCorrectionProgress}=await import("../lib/application-corrections");
  const {loadRevisionState,reviseApplication}=await import("../lib/application-revision"),{recordReview}=await import("../lib/review-records");
+ const {effectiveDocumentInventory,replacementView,assertNativeDocumentCurrent,verifyEvidenceBytes}=await import("../lib/effective-documents");
+ const {guardV4Retention}=await import("../lib/v4-retention-guard");
  const pool=getPool();
  try{
   // Extend only the disposable Batches 1–5 fixtures to match the existing revision contract.
   await pool.query("ALTER TABLE application_acceptances ADD accepted_at DATETIME(3) NULL, ADD applicant_name VARCHAR(200) NULL, ADD declaration_date DATE NULL, ADD acceptance_text JSON NULL");
   await pool.query("ALTER TABLE application_documents ADD storage_key VARCHAR(255) NULL, ADD media_type VARCHAR(100) NULL");
+  await pool.query("CREATE TABLE IF NOT EXISTS document_verifications(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,document_id CHAR(36),officer_id CHAR(36),outcome VARCHAR(32),notes VARCHAR(2000))");
   await pool.query("CREATE TABLE application_revisions(id CHAR(36) PRIMARY KEY,application_id CHAR(36) NOT NULL,previous_data JSON NOT NULL,previous_acceptance JSON NOT NULL,previous_documents JSON NOT NULL,revised_data JSON NOT NULL,revised_acceptance JSON NOT NULL,revised_documents JSON NOT NULL,recorded_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3))");
   const sql=(await readFile("db/028_application_corrections_mariadb.sql","utf8")).replace(/^--.*$/gm,"");
   for(let i=0;i<2;i++)for(const q of sql.split(";").map(x=>x.trim()).filter(Boolean))await pool.query(q);
@@ -52,16 +55,35 @@ async function main(){
   const result=await revise(form());assert.ok(result.ok);assert.equal((await check(a.reference,code))?.allowed,false);await assert.rejects(revise(form()));
   const w=await correctionWorkspace(officer,a.reference);const entry=w.requests.find(r=>r.id===req.id)!;assert.equal(entry.state,"resubmitted");assert.equal(entry.documents.length,1);assert.equal(entry.uploaded.length,2);assert.equal(entry.changes[0].after,"New city");
   const replaced=entry.documents[0];assert.equal(replaced.originalId,a.old.id);
+  const inventory=async(appId:string)=>{const c=await pool.getConnection();try{await c.beginTransaction();await c.execute("SELECT id FROM applications WHERE id=? FOR UPDATE",[appId]);const [base]=await c.execute<RowDataPacket[]>("SELECT * FROM application_documents WHERE application_id=?",[appId]);return await effectiveDocumentInventory(c,appId,base);}finally{await c.rollback();c.release();}};
+  const view=async(appId:string,id:string,actor:VerifiedSession=registrar,historical=false)=>{const c=await pool.getConnection();try{await c.beginTransaction();await c.execute("SELECT id FROM applications WHERE id=? FOR UPDATE",[appId]);return await replacementView(c,appId,id,actor,historical);}finally{await c.rollback();c.release();}};
+  assert.equal((await inventory(a.id)).find(d=>d.category==="cv")?.id,a.old.id);
+  assert.equal(await view(a.id,replaced.id),null);assert.equal(await view(a.id,replaced.id,registrar,true),null);
   const [orig]=await pool.execute<RowDataPacket[]>("SELECT sha256 FROM application_documents WHERE id=?",[a.old.id]);assert.equal(orig[0].sha256,a.old.sha256);assert.equal(digest(await readDocument(a.id,a.old.id)),a.old.sha256);
   await assert.rejects(downloadCorrectionEvidence(otherOfficer,a.reference,replaced.id));await assert.rejects(downloadCorrectionEvidence(registrar,b.reference,replaced.id));
   await assert.rejects(resolveCorrection(officer,a.reference,req.id,"accepted","Premature",true),/Review each replacement/);
   const file=await downloadCorrectionEvidence(officer,a.reference,replaced.id);assert.equal(digest(file.bytes),replaced.sha256);
   await assert.rejects(recordReview(registrar,a.reference,eligibility),/Outstanding applicant correction/);
+  await assert.rejects(resolveCorrection(officer,a.reference,req.id,"accepted","Missing photo verification",true),/Verify each newly received/);
+  const photo=entry.uploaded.find(d=>d.category==="photograph")!;await pool.execute("INSERT INTO document_verifications(document_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[photo.id,officer.userId,"verified","Synthetic verification"]);
   await resolveCorrection(officer,a.reference,req.id,"accepted","Corrected documents and profile verified",true);
   await assert.rejects(resolveCorrection(officer,a.reference,req.id,"accepted","Duplicate",true));
+  const current=(await inventory(a.id)).find(d=>d.category==="cv")!;assert.equal(current.id,replaced.id);assert.equal(current.original_document_id,a.old.id);assert.equal(current.verification_outcome,"verified");assert.equal(current.version_accepted_by,"Synthetic scrutiny_officer");
+  assert.equal(await view(a.id,a.old.id),null);assert.equal((await view(a.id,a.old.id,registrar,true))?.version_kind,"historical");assert.equal((await view(a.id,replaced.id,officer))?.version_kind,"effective");
+  await assert.rejects(view(a.id,replaced.id,otherOfficer));await assert.rejects(view(a.id,replaced.id,{...registrar,mfaVerified:false}));assert.equal(await view(b.id,replaced.id),null);
+  await verifyEvidenceBytes(a.id,{id:current.id,byte_count:current.byte_count,sha256:current.sha256});
+  const cc=await pool.getConnection();try{await assert.rejects(assertNativeDocumentCurrent(cc,a.id,a.old.id),/Historical/);await assert.rejects(guardV4Retention(cc,a.id),/Protected V4 evidence/);await guardV4Retention(cc,b.id);}finally{cc.release();}
+  const second=await openCorrection(officer,a.reference,{fields:[],documents:["cv"]},"Second CV replacement");
+  const secondForm=form("New city",profile.email,false);secondForm.append("cv",new Blob([Buffer.from("%PDF-1.4\nsecond replacement\n%%EOF")]),"cv2.pdf");
+  assert.ok((await revise(secondForm)).ok);
+  const secondEntry=(await correctionWorkspace(officer,a.reference)).requests.find(r=>r.id===second.id)!;const secondDoc=secondEntry.documents[0];assert.equal(secondDoc.originalId,a.old.id);
+  assert.equal((await inventory(a.id)).find(d=>d.category==="cv")?.id,replaced.id);assert.equal(await view(a.id,secondDoc.id),null);
+  await downloadCorrectionEvidence(officer,a.reference,secondDoc.id);
+  await resolveCorrection(officer,a.reference,second.id,"accepted","Second CV verified",true);
+  const latest=(await inventory(a.id)).find(d=>d.category==="cv")!;assert.equal(latest.id,secondDoc.id);assert.equal(latest.version_count,2);assert.equal(await view(a.id,replaced.id),null);assert.equal((await view(a.id,replaced.id,registrar,true))?.version_kind,"historical");assert.equal(digest(await readDocument(a.id,a.old.id)),a.old.sha256);assert.equal(digest(await readDocument(a.id,replaced.id)),replaced.sha256);
   await recordReview(registrar,a.reference,eligibility);
   await assert.rejects(openCorrection(officer,a.reference,scope,"Later stage"),/locked/);
-  const c=await pool.getConnection();try{const publicView=await publicCorrectionJourney(c,a.id);assert.equal(publicView?.active,null);assert.deepEqual(publicView?.events.map(e=>e.event),["open","resubmitted","accepted"]);assert.ok(!JSON.stringify(publicView).includes(officer.userId));assert.ok(!JSON.stringify(publicView).includes(replaced.sha256));}finally{c.release();}
+  const c=await pool.getConnection();try{const publicView=await publicCorrectionJourney(c,a.id);assert.equal(publicView?.active,null);assert.deepEqual(publicView?.events.map(e=>e.event),["open","resubmitted","accepted","open","resubmitted","accepted"]);assert.ok(!JSON.stringify(publicView).includes(officer.userId));assert.ok(!JSON.stringify(publicView).includes(replaced.sha256));}finally{c.release();}
   // Cancelling during asynchronous scanner work must not commit the new data or uploaded evidence.
   const req2=await openCorrection(registrar,b.reference,{fields:["city"],documents:[]},"Correct city");
   await assert.rejects(reviseApplication(b.reference,code,form("New city",profile.email,false),policies,presented,randomUUID(),async()=>{await resolveCorrection(registrar,b.reference,req2.id,"cancelled","Withdrawn",true);return "clean";}),/changed during screening/);
@@ -70,7 +92,7 @@ async function main(){
   const c2=await pool.getConnection();try{await assert.rejects(guardCorrectionProgress(c2,b.id),/Outstanding/);}finally{c2.release();}
   process.env.SAMANJASYA_CORRECTIONS_ENABLED="true";await resolveCorrection(registrar,b.reference,req3.id,"cancelled","Withdrawn",true);
   const [after]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(after,sentinel);
-  console.log("PASS: targeted request and assignment, protected fields, native revision snapshots, scanner rejection, replacement preservation, re-verification, race prevention, feature isolation, public journey and sentinel integrity.");
+  console.log("PASS: effective document projection, historical access, second replacement, retention protection, targeted request and assignment, protected fields, native revision snapshots, scanner rejection, replacement preservation, re-verification, race prevention, feature isolation, public journey and sentinel integrity.");
  }finally{await pool.end();await rm(storage,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

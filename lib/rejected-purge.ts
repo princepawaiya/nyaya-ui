@@ -1,4 +1,5 @@
 import "server-only";
+import {guardV4Retention} from "./v4-retention-guard";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {purgeApplicationDocuments} from "./private-document-storage";
@@ -18,6 +19,7 @@ export async function purgeRejected(session:VerifiedSession,references:string[],
   await c.beginTransaction();
   for(const ref of [...references].sort()){
    const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data FROM applications WHERE reference=? FOR UPDATE",[ref]);const id=apps[0]?.id;if(!id)throw Error("Application unavailable");
+   await guardV4Retention(c,String(id));
    const [guards]=await c.execute<RowDataPacket[]>("SELECT EXISTS(SELECT 1 FROM rejected_purge_holds WHERE application_id=?) AS held,EXISTS(SELECT 1 FROM official_assessment_attempts WHERE application_id=? AND state IN ('authorized','started')) AS active_exam,EXISTS(SELECT 1 FROM submission_requests WHERE application_id=? AND outcome<>'committed') AS pending_submission",[id,id,id]);
    if(Object.values(guards[0]).some(v=>Number(v)===1))throw Error("Protected record");
    const data=typeof apps[0].applicant_data==="string"?JSON.parse(apps[0].applicant_data):apps[0].applicant_data;

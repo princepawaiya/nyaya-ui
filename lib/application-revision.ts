@@ -1,3 +1,4 @@
+import {effectiveDocumentInventory} from "./effective-documents";
 import {correctionEnabled,validateScopedRevision} from "./correction-policy";
 import {revisionCorrection,parsedScope,completeCorrectionRevision} from "./application-corrections";
 import {getPool} from "./mysql-pool";
@@ -12,7 +13,8 @@ export async function loadRevisionState(c:PoolConnection,reference:string,code:s
  const [apps]=await c.execute<RowDataPacket[]>("SELECT a.id,a.applicant_data,t.access_hash FROM applications a JOIN applicant_tracking t ON t.application_id=a.id WHERE a.reference=? FOR UPDATE",[reference]);const a=apps[0];
  if(!a||!same(String(a.access_hash),digest(code)))return null;
  const [stages]=await c.execute<RowDataPacket[]>("SELECT (SELECT outcome FROM application_scrutiny WHERE application_id=? ORDER BY id DESC LIMIT 1) AS scrutiny,(SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1) AS eligibility,EXISTS(SELECT 1 FROM application_assessment_records WHERE application_id=?) AS assessed,EXISTS(SELECT 1 FROM application_training_records WHERE application_id=?) AS trained,EXISTS(SELECT 1 FROM institutional_decisions WHERE application_id=?) AS decided,EXISTS(SELECT 1 FROM application_revisions WHERE application_id=?) AS revised",(Array(6).fill(a.id)));
- const p=stages[0];const [docs]=await c.execute<RowDataPacket[]>("SELECT * FROM application_documents WHERE application_id=? ORDER BY category FOR UPDATE",[a.id]);
+ const p=stages[0];const [baseDocs]=await c.execute<RowDataPacket[]>("SELECT * FROM application_documents WHERE application_id=? ORDER BY category FOR UPDATE",[a.id]);
+ const docs=await effectiveDocumentInventory(c,String(a.id),baseDocs);
  const [accept]=await c.execute<RowDataPacket[]>("SELECT * FROM application_acceptances WHERE application_id=? FOR UPDATE",[a.id]);
  const allowed=!Number(p.assessed)&&!Number(p.trained)&&!Number(p.decided)&&(p.scrutiny==="clarification_required"||p.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility));
  // A revision does not overwrite a determination. A fresh scrutiny request is required after each revision.
@@ -43,7 +45,7 @@ export async function reviseApplication(reference:string,code:string,input:FormD
  await c.execute("INSERT INTO application_revisions(id,application_id,previous_data,previous_acceptance,previous_documents,revised_data,revised_acceptance,revised_documents) VALUES(?,?,?,?,?,?,?,?)",[requestId,state.id,JSON.stringify(state.data),JSON.stringify(state.acceptance),JSON.stringify(state.docs),JSON.stringify(application.data),JSON.stringify(acceptance),JSON.stringify(stored)]);
  for(const d of stored){
  const old=state.docs.find(x=>x.category===d.category);
- if(old&&state.correction){await c.execute("INSERT INTO application_correction_replacements(id,request_id,category,original_document_id,storage_key,media_type,byte_count,sha256) VALUES(?,?,?,?,?,?,?,?)",[d.id,state.correction.id,d.category,old.id,d.storageKey,d.mediaType,d.byteCount,d.sha256]);continue;}
+ if(old&&state.correction){await c.execute("INSERT INTO application_correction_replacements(id,request_id,category,original_document_id,storage_key,media_type,byte_count,sha256) VALUES(?,?,?,?,?,?,?,?)",[d.id,state.correction.id,d.category,old.original_document_id??old.id,d.storageKey,d.mediaType,d.byteCount,d.sha256]);continue;}
  await c.execute("INSERT INTO application_documents(id,application_id,category,storage_key,media_type,byte_count,sha256,review_status) VALUES(?,?,?,?,?,?,?,'scanned_clean')",[d.id,state.id,d.category,d.storageKey,d.mediaType,d.byteCount,d.sha256]);}
  await c.execute("UPDATE applications SET applicant_data=? WHERE id=?",[JSON.stringify(application.data),state.id]);
  await c.execute("UPDATE application_acceptances SET accepted_at=UTC_TIMESTAMP(3),applicant_name=?,declaration_date=?,rules_version=?,rules_sha256=?,privacy_version=?,privacy_sha256=?,acceptance_text=?,truth_accepted=1,discretion_accepted=1,rules_accepted=1,privacy_accepted=1 WHERE application_id=?",[acceptance.applicantName,acceptance.declarationDate,acceptance.rulesVersion,acceptance.rulesSha256,acceptance.privacyVersion,acceptance.privacySha256,JSON.stringify(acceptance.acceptanceText),state.id]);

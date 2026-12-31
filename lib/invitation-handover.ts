@@ -1,4 +1,6 @@
 import "server-only";
+import {effectiveDocumentInventory} from "./effective-documents";
+import {guardCorrectionProgress} from "./application-corrections";
 import {createHash} from "node:crypto";
 import type {PoolConnection,RowDataPacket} from "mysql2/promise";
 import type {VerifiedSession} from "./admin-authorization";
@@ -31,7 +33,8 @@ async function application(c:PoolConnection,id:string){
  const data=typeof r.applicant_data==="string"?JSON.parse(r.applicant_data):r.applicant_data;
  const [accept]=await c.execute<RowDataPacket[]>("SELECT rules_version,rules_sha256,privacy_version,privacy_sha256,truth_accepted,discretion_accepted,rules_accepted,privacy_accepted FROM application_acceptances WHERE application_id=?",[id]);const a=accept[0];
  if(!a||typeof a.rules_version!=="string"||!a.rules_version||!a.privacy_version||! /^[a-f0-9]{64}$/i.test(a.rules_sha256)||! /^[a-f0-9]{64}$/i.test(a.privacy_sha256)||["truth_accepted","discretion_accepted","rules_accepted","privacy_accepted"].some(k=>Number(a[k])!==1))throw Error("Applicant acceptance required");
- const [docs]=await c.execute<RowDataPacket[]>("SELECT id,category,sha256,byte_count,review_status FROM application_documents WHERE application_id=? ORDER BY category,id",[id]);
+ const [baseDocs]=await c.execute<RowDataPacket[]>("SELECT id,category,sha256,byte_count,review_status FROM application_documents WHERE application_id=? ORDER BY category,id",[id]);
+ const docs=await effectiveDocumentInventory(c,id,baseDocs);
  if(!docs.some(d=>d.category==="cv"&&d.review_status==="scanned_clean"))throw Error("Applicant CV required");
  return {reference:String(r.reference),data:data as Record<string,unknown>,rulesVersion:String(a.rules_version),snapshot:hash([canonical(data),canonical(a),canonical(docs)])};
 }
@@ -47,6 +50,7 @@ export async function linkInvitation(s:VerifiedSession,id:string,token:unknown,r
  if(!validDraftId(id)||!validReference(reference))throw Error("Invalid reference");const legal=reviewReason(consent);
  return tx(async c=>{const name=await activeRegistrar(c,s);
  const [rows]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!rows.length)throw Error("Application unavailable");const appId=String(rows[0].id);
+ await guardCorrectionProgress(c,appId);
  const st=await approvedInvitationState(c,id);if(token!==st.token)throw Error("Review changed");
  if(s.userId===st.officerId||s.userId===st.memberId)throw Error("Independent registrar required");
  const app=await application(c,appId);if(!matchingIdentity(st.profile,app.data))throw Error("Applicant identity or panel mismatch");

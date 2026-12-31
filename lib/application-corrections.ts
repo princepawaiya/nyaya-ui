@@ -1,4 +1,5 @@
 import "server-only";
+import {acceptedDocumentVersions,verifyEvidenceBytes} from "./effective-documents";
 import {createHash,randomUUID} from "node:crypto";
 import type {PoolConnection,RowDataPacket} from "mysql2/promise";
 import type {VerifiedSession} from "./admin-authorization";
@@ -22,8 +23,9 @@ export async function activeCorrection(c:PoolConnection,appId:string){
 }
 export async function guardCorrectionProgress(c:PoolConnection,appId:string){
  if(!await correctionSchema(c))return;
- const [rows]=await c.execute<RowDataPacket[]>("SELECT state FROM application_correction_requests WHERE application_id=? ORDER BY created_at DESC,id DESC LIMIT 1",[appId]);
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT r.state FROM application_correction_requests r JOIN application_correction_events e ON e.request_id=r.id AND e.event='open' WHERE r.application_id=? ORDER BY e.id DESC LIMIT 1",[appId]);
  if(await activeCorrection(c,appId)||rows[0]?.state==="returned")throw Error("Outstanding applicant correction review");
+ await acceptedDocumentVersions(c,appId);
 }
 async function preReview(c:PoolConnection,id:string){
  const [r]=await c.execute<RowDataPacket[]>("SELECT (SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1) AS eligibility,EXISTS(SELECT 1 FROM application_assessment_records WHERE application_id=?) AS assessed,EXISTS(SELECT 1 FROM application_training_records WHERE application_id=?) AS trained,EXISTS(SELECT 1 FROM institutional_decisions WHERE application_id=?) AS decided,EXISTS(SELECT 1 FROM official_assessment_attempts WHERE application_id=?) AS attempted,EXISTS(SELECT 1 FROM invitation_handovers WHERE application_id=?) AS linked,EXISTS(SELECT 1 FROM institutional_certificates WHERE application_id=?) AS certified",Array(7).fill(id));
@@ -67,8 +69,18 @@ export async function resolveCorrection(s:VerifiedSession,ref:string,id:string,a
  if(!r||r.id!==id||(state==="cancelled"?r.state!=="open":r.state!=="resubmitted"))throw Error("Correction state changed");
  // Require reviewer to open each replacement attachment before marking accepted.
  if(state==="accepted"){
-  const [docs]=await c.execute<RowDataPacket[]>("SELECT id FROM application_correction_replacements WHERE request_id=?",[id]);
-  for(const d of docs){const [seen]=await c.execute<RowDataPacket[]>("SELECT id FROM application_correction_events WHERE request_id=? AND actor_id=? AND event='evidence_viewed' AND public_message=?",[id,s.userId,String(d.id)]);if(!seen.length)throw Error("Review each replacement document first");}
+  const [docs]=await c.execute<RowDataPacket[]>("SELECT id,category,sha256,byte_count FROM application_correction_replacements WHERE request_id=?",[id]);
+  for(const d of docs){const [seen]=await c.execute<RowDataPacket[]>("SELECT id FROM application_correction_events WHERE request_id=? AND actor_id=? AND event='evidence_viewed' AND public_message=?",[id,s.userId,String(d.id)]);if(!seen.length)throw Error("Review each replacement document first");await verifyEvidenceBytes(a.id,{id:d.id,byte_count:d.byte_count,sha256:d.sha256});}
+  const [revision]=await c.execute<RowDataPacket[]>("SELECT revised_documents FROM application_revisions WHERE id=? AND application_id=?",[r.revision_id,a.id]);if(!revision.length)throw Error("Revision evidence unavailable");
+  const uploads=typeof revision[0].revised_documents==="string"?JSON.parse(revision[0].revised_documents):revision[0].revised_documents;
+  if(!Array.isArray(uploads)||uploads.length!==parsedScope(r).documents.length)throw Error("Revision evidence unavailable");
+  for(const u of uploads){
+   if(docs.some(d=>d.id===u.id))continue;
+   const [received]=await c.execute<RowDataPacket[]>("SELECT id,byte_count,sha256 FROM application_documents WHERE application_id=? AND id=? AND category=? AND review_status='scanned_clean' FOR UPDATE",[a.id,u.id,u.category]);
+   const d=received[0];if(!d||d.sha256!==u.sha256)throw Error("Revision evidence unavailable");
+   const [verification]=await c.execute<RowDataPacket[]>("SELECT outcome FROM document_verifications WHERE document_id=? ORDER BY id DESC LIMIT 1",[d.id]);if(verification[0]?.outcome!=="verified")throw Error("Verify each newly received document first");
+   await verifyEvidenceBytes(a.id,{id:d.id,byte_count:d.byte_count,sha256:d.sha256});
+  }
  }
  await c.execute("UPDATE application_correction_requests SET state=? WHERE id=?",[state,id]);
  await c.execute("INSERT INTO application_scrutiny(application_id,officer_id,outcome,notes) VALUES(?,?,?,?)",[a.id,s.userId,state==="accepted"?"ready_for_eligibility_review":"clarification_required","Targeted correction "+state+" "+id]);
