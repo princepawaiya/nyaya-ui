@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {Module} from "node:module";
+import {createServer,type Socket} from "node:net";
+import {createInterface} from "node:readline";
+import {syntheticSmtpEnabled,syntheticSmtpPort} from "../lib/synthetic-mail-isolation";
 import type {VerifiedSession,Role} from "../lib/admin-authorization";
 import type {RowDataPacket} from "mysql2";
 import {communicationEnabled,communicationOrigin,syntheticRecipient} from "../lib/communication-isolation";
@@ -17,6 +20,7 @@ async function main(){
  const {certificateAction,downloadCertificate}=await import("../lib/institutional-certificate");
  const {recordReview}=await import("../lib/review-records"),{recordInstitutionalDecision}=await import("../lib/institutional-decision");
  const pool=getPool();
+ let captureServer:ReturnType<typeof createServer>|undefined;const sockets=new Set<Socket>();
  try{
   for(const sql of ["CREATE TABLE applicant_tracking(application_id CHAR(36) PRIMARY KEY,access_hash CHAR(64) NOT NULL)","CREATE TABLE applicant_recovery_factors(application_id CHAR(36) PRIMARY KEY)","CREATE TABLE applicant_access_resets(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,application_id CHAR(36),officer_id CHAR(36),reason VARCHAR(500))"])await pool.query(sql);
   const sql=(await readFile("db/027_application_communications_mariadb.sql","utf8")).replace(/^--.*$/gm,"");
@@ -75,9 +79,90 @@ async function main(){
   assert.equal((await simulateCommunication(registrar,certApp.reference,replacement.id)).state,"suppressed");
   const [history]=await pool.execute<RowDataPacket[]>("SELECT pdf FROM institutional_certificate_history WHERE certificate_number=?",[issued.attachmentNumber]);assert.equal(digest(Buffer.from(history[0].pdf)),issued.attachmentSha256);
   const now=Date.now,stamp=now();Date.now=()=>stamp;try{for(let i=0;i<30;i++)assert.ok(await allowRecoveryAttempt());assert.ok(!await allowRecoveryAttempt());}finally{Date.now=now;}
+  // Batch 9: real SMTP protocol and MIME through a memory-only local sink; no relay.
+  const migration=(await readFile("db/030_synthetic_mail_delivery_mariadb.sql","utf8")).replace(/^--.*$/gm,"");
+  for(let i=0;i<2;i++)for(const q of migration.split(";").map(s=>s.trim()).filter(Boolean))await pool.query(q);
+  const {dispatchSyntheticBatch}=await import("../lib/application-communications");
+  const {syntheticMime,transmitSyntheticMail}=await import("../lib/synthetic-smtp");
+  await assert.rejects(dispatchSyntheticBatch(),/disabled/);
+  process.env.SAMANJASYA_SYNTHETIC_SMTP_ENABLED="true";assert.ok(syntheticSmtpEnabled());
+  const testMail={id:randomUUID(),to:"test@example.invalid",subject:"Test",body:"Synthetic body"};
+  process.env.SAMANJASYA_INVITATION_ORIGIN="https://samanjasya-odr-empanelment.samanjasya.com";
+  await assert.rejects(transmitSyntheticMail(testMail),/unavailable/);
+  process.env.SAMANJASYA_INVITATION_ORIGIN="https://synthetic.example.invalid";
+  assert.throws(()=>syntheticMime({...testMail,to:"test@example.com"}));
+  assert.throws(()=>syntheticMime({...testMail,to:"test@example.invalid\r\nBcc:evil@example.com"}));
+  assert.throws(()=>syntheticMime({...testMail,subject:"Test\r\nBcc: evil@example.com"}));
+  assert.throws(()=>syntheticMime({...testMail,pdf:Buffer.from("%PDF-test"),sha256:"wrong"}));
+  const captured:{from:string;to:string;mime:string}[]=[];let dropAfterData=false;
+  captureServer=createServer(socket=>{
+   sockets.add(socket);socket.once("close",()=>sockets.delete(socket));socket.on("error",()=>{});
+   let from="",to="",data=false;const lines:string[]=[];
+   socket.write("220 SAMANJASYA-SYNTHETIC-CAPTURE\r\n");
+   const rl=createInterface({input:socket,crlfDelay:Infinity});
+   rl.on("line",line=>{
+    if(data){
+     if(line==="."){captured.push({from,to,mime:lines.join("\r\n")});data=false;if(dropAfterData){socket.destroy();return;}socket.write("250 Captured locally\r\n");}
+     else lines.push(line.startsWith("..")?line.slice(1):line);
+     return;
+    }
+    if(line==="EHLO synthetic.example.invalid")socket.write("250-Synthetic\r\n250 OK\r\n");
+    else if(line.startsWith("MAIL FROM:<")){from=line.slice(11,-1);socket.write("250 OK\r\n");}
+    else if(line.startsWith("RCPT TO:<")){to=line.slice(9,-1);if(!syntheticRecipient(to)){socket.write("550 Denied\r\n");return;}socket.write("250 OK\r\n");}
+    else if(line==="DATA"){data=true;socket.write("354 End with dot\r\n");}
+    else if(line==="QUIT"){socket.end("221 Closed\r\n");}
+    else socket.write("500 Unknown\r\n");
+   });
+  });
+  await new Promise<void>((resolve,reject)=>{captureServer!.once("error",reject);captureServer!.listen(syntheticSmtpPort,"127.0.0.1",resolve);});
+  // Transactional reset queues automatically; simultaneous dispatchers cannot send twice.
+  const smtpApp=await make();await reset(smtpApp.id,code);
+  const queued=(await communicationRegister(registrar,smtpApp.reference)).messages[0];
+  await assert.rejects(simulateCommunication(registrar,smtpApp.reference,queued.id),/transport-managed/);
+  const result=await Promise.all([dispatchSyntheticBatch(),dispatchSyntheticBatch()]);
+  assert.equal(result.reduce((n,x)=>n+x.accepted,0),1);assert.equal(captured.length,1);
+  assert.equal(captured[0].from,"contact@samanjasya.com");assert.equal(captured[0].to,"mail@example.invalid");
+  const mail=captured[0].mime,body=Buffer.from(mail.split("\r\n\r\n")[1].replace(/\s/g,""),"base64").toString();
+  assert.ok(body.includes(smtpApp.reference));assert.ok(!body.includes(code));
+  const link=body.match(/#token=([A-Za-z0-9_-]{43})&reference=/)?.[1];assert.ok(link);
+  assert.equal((await redeemIssuedAccess(smtpApp.reference,link)).code,code);
+  await assert.rejects(redeemIssuedAccess(smtpApp.reference,link));
+  const sent=(await communicationRegister(registrar,smtpApp.reference)).messages[0];assert.equal(sent.deliveryState,"accepted");assert.equal(sent.state,"simulated");assert.ok(sent.events.some(e=>e.reason==="loopback_smtp_accepted"));assert.ok(!JSON.stringify(sent).includes(link));
+  // Generate and capture an actual issued PDF from the unchanged certificate workflow.
+  const smtpCert=await make();
+  await recordReview(registrar,smtpCert.reference,{kind:"eligibility",outcome:"eligible",rulesVersion:"test-only",reasons:"Synthetic eligibility"});
+  await recordReview(registrar,smtpCert.reference,{kind:"assessment",outcome:"passed",rulesVersion:"test-only",authorityReference:"Synthetic assessment",reasons:"Synthetic pass",score:18,maximumScore:20});
+  await recordReview(registrar,smtpCert.reference,{kind:"training",outcome:"completed",notes:"Synthetic completed",trainingReference:"Synthetic training",completedOn:new Date().toISOString().slice(0,10)});
+  await recordInstitutionalDecision(registrar,smtpCert.reference,{outcome:"approved",reasonOption:"Assessment and training completed",comments:"Synthetic",conflictDeclaration:"No conflict identified",authorityBasis:"Registrar authorization",noConflict:true,panel:"Bulk Arbitrator"});
+  await certificateAction(registrar,smtpCert.reference,{action:"issue",signatories});
+  const output=Buffer.from(await downloadCertificate(registrar,smtpCert.reference));
+  assert.equal((await dispatchSyntheticBatch()).accepted,1);
+  const mime=captured[1].mime,boundary=mime.match(/boundary="([^"]+)"/)?.[1];assert.ok(boundary);
+  const part=mime.split("--"+boundary).find(x=>x.includes("Content-Type: application/pdf"));assert.ok(part);
+  const attachment=Buffer.from(part.split("\r\n\r\n")[1].replace(/\s/g,""),"base64");
+  assert.deepEqual(attachment,output);assert.equal((await communicationRegister(registrar,smtpCert.reference)).messages[0].attachmentSha256,digest(output));
+  // Revocation before dispatch suppresses queued replacement; no stale certificate escapes.
+  const firstCert=(await communicationRegister(registrar,smtpCert.reference)).messages[0];
+  await certificateAction(registrar,smtpCert.reference,{action:"revoke",reason:"Synthetic revocation"});
+  await certificateAction(registrar,smtpCert.reference,{action:"reissue",reason:"Synthetic replacement",previousCertificate:firstCert.attachmentNumber,signatories});
+  await certificateAction(registrar,smtpCert.reference,{action:"revoke",reason:"Synthetic revocation"});
+  assert.equal((await dispatchSyntheticBatch()).suppressed,1);assert.equal(captured.length,2);
+  // Simulate lost final response after DATA: never retry even though sink received bytes.
+  const uncertain=await make();await reset(uncertain.id,code);dropAfterData=true;
+  assert.equal((await dispatchSyntheticBatch()).uncertain,1);dropAfterData=false;assert.equal(captured.length,3);
+  const uncertainMail=(await communicationRegister(registrar,uncertain.reference)).messages[0];assert.equal(uncertainMail.deliveryState,"uncertain");assert.equal(uncertainMail.state,"suppressed");
+  assert.equal((await dispatchSyntheticBatch()).accepted,0);assert.equal(captured.length,3);
+  // An interrupted durable claim cannot be bypassed by disabling SMTP or manually simulating.
+  const interrupted=await make();await reset(interrupted.id,code);const interruptedMail=(await communicationRegister(registrar,interrupted.reference)).messages[0];
+  await pool.execute("INSERT INTO application_communication_deliveries(communication_id,state) VALUES(?,'claimed')",[interruptedMail.id]);
+  assert.equal((await dispatchSyntheticBatch()).accepted,0);assert.equal(captured.length,3);
+  process.env.SAMANJASYA_SYNTHETIC_SMTP_ENABLED="false";
+  await assert.rejects(simulateCommunication(registrar,interrupted.reference,interruptedMail.id),/transport-managed/);
+  assert.equal((await communicationRegister(registrar,interrupted.reference)).messages[0].deliveryState,"claimed");
+  console.log("PASS: loopback SMTP MIME, exact PDF attachment, single-use reset, concurrency, revoked certificate suppression, uncertain DATA acknowledgement and durable claim protection.");
   process.env.SAMANJASYA_COMMUNICATIONS_ENABLED="false";assert.ok(!communicationEnabled());await reset(a.id,code);await assert.rejects(communicationRegister(registrar,a.reference));
   const [sentinelAfter]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(sentinelAfter,sentinelBefore);
   console.log("PASS: transactional communication queue, synthetic-only delivery, RBAC, single-use recovery, supersession, rollback, certificate integrity, legacy preservation.");
- }finally{await pool.end();}
+ }finally{for(const socket of sockets)socket.destroy();if(captureServer)await new Promise<void>(resolve=>captureServer!.close(()=>resolve()));await pool.end();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

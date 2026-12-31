@@ -70,6 +70,11 @@ jobs:
       - run: npm run build
       - name: Disabled timeout worker smoke test
         run: npm run assessment:expire
+      - name: Disabled synthetic mail dispatcher smoke test
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        run: |
+          npm run communications:synthetic
+          rm -rf .ci-mail-worker
       - name: Install isolated browser test dependency
         run: |
           npm install --prefix /tmp/sam-browser-tools --no-save --package-lock=false playwright@1.56.1

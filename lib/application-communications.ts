@@ -7,6 +7,9 @@ import {validDraftId} from "./invitation-drafts";
 import {sealInvitation,openInvitation} from "./invitation-profile";
 import {communicationEnabled,communicationOrigin,communicationSender,syntheticRecipient} from "./communication-isolation";
 import {codeValid,referenceValid} from "./applicant-recovery";
+import {deliverySchema,deliveryClaim} from "./communication-delivery-state";
+import {syntheticSmtpEnabled} from "./synthetic-mail-isolation";
+import {transmitSyntheticMail,type SyntheticMail} from "./synthetic-smtp";
 type Kind="access_reset"|"certificate_issued"|"certificate_reissued";
 const digest=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
 const subject=(kind:Kind)=>kind==="access_reset"?"Samanjasya ODR — access recovery":kind==="certificate_reissued"?"Samanjasya ODR — replacement empanelment certificate":"Welcome to Samanjasya ODR — empanelment certificate";
@@ -74,7 +77,8 @@ export async function communicationRegister(s:VerifiedSession,reference:string){
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=?",[reference]);if(!apps.length)throw Error("Unavailable");
  const [rows]=await c.execute<RowDataPacket[]>("SELECT id,kind,recipient_mask,subject,attachment_certificate_number,attachment_sha256,state,created_at FROM application_communications WHERE application_id=? ORDER BY created_at DESC,id DESC LIMIT 100",[apps[0].id]);
  const [events]=await c.execute<RowDataPacket[]>("SELECT e.communication_id,e.actor_name,e.event,e.reason_code,e.recorded_at FROM application_communication_events e JOIN application_communications m ON m.id=e.communication_id WHERE m.application_id=? ORDER BY e.id DESC LIMIT 500",[apps[0].id]);
- return {reference,sender:communicationSender,mode:"synthetic_only",messages:rows.map(r=>({id:String(r.id),kind:r.kind,recipient:r.recipient_mask,subject:r.subject,attachmentNumber:r.attachment_certificate_number,attachmentSha256:r.attachment_sha256,state:r.state,createdAt:r.created_at,events:events.filter(e=>e.communication_id===r.id).map(e=>({actorName:e.actor_name,event:e.event,reason:e.reason_code,recordedAt:e.recorded_at}))}))};});
+ const delivery=await deliverySchema(c);const [attempts]=delivery?await c.execute<RowDataPacket[]>("SELECT t.communication_id,t.state FROM application_communication_deliveries t JOIN application_communications m ON m.id=t.communication_id WHERE m.application_id=?",[apps[0].id]):[[]];
+ return {reference,sender:communicationSender,mode:syntheticSmtpEnabled()?"loopback_smtp":"synthetic_only",messages:rows.map(r=>({deliveryState:attempts.find(t=>t.communication_id===r.id)?.state??null,id:String(r.id),kind:r.kind,recipient:r.recipient_mask,subject:r.subject,attachmentNumber:r.attachment_certificate_number,attachmentSha256:r.attachment_sha256,state:r.state,createdAt:r.created_at,events:events.filter(e=>e.communication_id===r.id).map(e=>({actorName:e.actor_name,event:e.event,reason:e.reason_code,recordedAt:e.recorded_at}))}))};});
 }
 async function validQueued(c:PoolConnection,m:RowDataPacket){
  const a=await contact(c,String(m.application_id));if(!a.email||digest(a.email)!==m.recipient_hash||!m.encrypted_payload)return "recipient_changed";
@@ -94,6 +98,7 @@ export async function simulateCommunication(s:VerifiedSession,reference:string,i
  return tx(async c=>{const name=await authorize(c,s,true);
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!apps.length)throw Error("Unavailable");
  const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM application_communications WHERE id=? AND application_id=? FOR UPDATE",[id,apps[0].id]);const m=rows[0];if(!m||m.state!=="queued")throw Error("Message not queued");
+ if(syntheticSmtpEnabled()||await deliveryClaim(c,id))throw Error("Manual simulation unavailable for transport-managed messages");
  const reason=await validQueued(c,m);
  if(reason){
   await c.execute("UPDATE application_communications SET state='suppressed',encrypted_payload=NULL WHERE id=?",[id]);
@@ -103,6 +108,78 @@ export async function simulateCommunication(s:VerifiedSession,reference:string,i
  // Intentional no-op transport: no SMTP/network call, no external recipient and no assertion of real delivery.
  await c.execute("UPDATE application_communications SET state='simulated' WHERE id=?",[id]);await event(c,id,s.userId,name,"simulated","no_external_delivery");return {state:"simulated"};
  });
+}
+// The worker has no HTTP entrypoint and only connects to the fixed loopback capture port.
+async function claimSyntheticDelivery(id:string,appId:string){
+ return tx(async c=>{
+  if(!syntheticSmtpEnabled()||!await deliverySchema(c))throw Error("Synthetic delivery disabled");
+  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE id=? FOR UPDATE",[appId]);if(!apps.length)return false;
+  const [rows]=await c.execute<RowDataPacket[]>("SELECT state FROM application_communications WHERE id=? AND application_id=? FOR UPDATE",[id,appId]);
+  if(rows[0]?.state!=="queued"||await deliveryClaim(c,id))return false;
+  await c.execute("INSERT INTO application_communication_deliveries(communication_id,state) VALUES(?,'claimed')",[id]);return true;
+ });
+}
+async function finishSyntheticDelivery(c:PoolConnection,id:string,state:"accepted"|"suppressed"|"uncertain",reason:string){
+ await c.execute("UPDATE application_communication_deliveries SET state=?,reason_code=?,completed_at=UTC_TIMESTAMP(3) WHERE communication_id=? AND state='claimed'",[state,reason,id]);
+ if(state==="accepted"){
+  await c.execute("UPDATE application_communications SET state='simulated' WHERE id=? AND state='queued'",[id]);
+  await event(c,id,null,null,"simulated",reason);
+ }else{
+  await c.execute("UPDATE application_communications SET state='suppressed',encrypted_payload=NULL WHERE id=? AND state='queued'",[id]);
+  await c.execute("UPDATE application_communication_grants SET revoked_at=UTC_TIMESTAMP(3),encrypted_code=NULL WHERE communication_id=? AND consumed_at IS NULL AND revoked_at IS NULL",[id]);
+  await event(c,id,null,null,"suppressed",reason);
+ }
+}
+async function dispatchClaim(id:string,appId:string){
+ return tx<"accepted"|"suppressed"|"uncertain">(async c=>{
+  if(!syntheticSmtpEnabled()||!await deliverySchema(c))throw Error("Synthetic delivery disabled");
+  // Holding the same application lock used by resets/certificate revocation prevents stale sends.
+  await c.execute("SELECT id FROM applications WHERE id=? FOR UPDATE",[appId]);
+  const [rows]=await c.execute<RowDataPacket[]>("SELECT * FROM application_communications WHERE id=? AND application_id=? FOR UPDATE",[id,appId]);const m=rows[0];
+  if(!m||await deliveryClaim(c,id)!=="claimed")throw Error("Delivery claim unavailable");
+  if(m.state!=="queued"){await finishSyntheticDelivery(c,id,"suppressed","superseded_before_dispatch");return "suppressed";}
+  let mail:SyntheticMail;
+  try{
+   const reason=await validQueued(c,m);if(reason){await finishSyntheticDelivery(c,id,"suppressed",reason);return "suppressed";}
+   const payload=openInvitation(Buffer.from(m.encrypted_payload),id+":communication") as {to:string;subject:string;body:string;attachment?:{certificateNumber:string;sha256:string}};
+   const contactInfo=await contact(c,appId);
+   if(typeof payload.body!=="string"||!payload.body.includes("Application reference: "+contactInfo.reference+"\n"))throw Error("Payload invalid");
+   mail={id,to:payload.to,subject:payload.subject,body:payload.body};
+   if(m.kind==="access_reset"){
+    const token=payload.body.match(/https:\/\/synthetic\.example\.invalid\/access-recovery#token=([A-Za-z0-9_-]{43})&reference=([^\s]+)/);
+    if(!token||decodeURIComponent(token[2])!==contactInfo.reference)throw Error("Recovery payload invalid");
+    const [grants]=await c.execute<RowDataPacket[]>("SELECT token_hash,encrypted_code FROM application_communication_grants WHERE communication_id=?",[id]);
+    if(!grants[0]||digest(token[1])!==grants[0].token_hash)throw Error("Recovery payload invalid");
+    const code=openInvitation(Buffer.from(grants[0].encrypted_code),id+":recovery-code");if(typeof code!=="string"||payload.body.includes(code))throw Error("Recovery payload invalid");
+   }else{
+    if(payload.attachment?.certificateNumber!==m.attachment_certificate_number||payload.attachment?.sha256!==m.attachment_sha256)throw Error("Attachment metadata invalid");
+    const [cert]=await c.execute<RowDataPacket[]>("SELECT pdf FROM institutional_certificates WHERE application_id=? AND certificate_number=? AND revoked_at IS NULL",[appId,m.attachment_certificate_number]);if(!cert.length)throw Error("Attachment unavailable");
+    mail.pdf=Buffer.from(cert[0].pdf);mail.sha256=String(m.attachment_sha256);if(digest(mail.pdf)!==mail.sha256)throw Error("Attachment changed");
+   }
+  }catch{await finishSyntheticDelivery(c,id,"suppressed","payload_or_evidence_invalid");return "suppressed";}
+  try{await transmitSyntheticMail(mail);}catch{
+   // The peer may have accepted DATA before connection loss. Do not retry or disclose secrets.
+   await finishSyntheticDelivery(c,id,"uncertain","loopback_smtp_uncertain");return "uncertain";
+  }
+  await finishSyntheticDelivery(c,id,"accepted","loopback_smtp_accepted");return "accepted";
+ });
+}
+export async function dispatchSyntheticBatch(limit=20){
+ if(!syntheticSmtpEnabled()||!Number.isInteger(limit)||limit<1||limit>25)throw Error("Synthetic delivery disabled");
+ const candidates=await tx(async c=>{
+  if(!await deliverySchema(c))throw Error("Synthetic delivery schema unavailable");
+  const [r]=await c.execute<RowDataPacket[]>("SELECT m.id,m.application_id FROM application_communications m LEFT JOIN application_communication_deliveries t ON t.communication_id=m.id WHERE m.state='queued' AND t.communication_id IS NULL ORDER BY m.created_at,m.id LIMIT "+limit);return r;
+ });
+ const result={accepted:0,suppressed:0,uncertain:0,skipped:0};
+ for(const m of candidates){
+  const id=String(m.id),appId=String(m.application_id);
+  if(!await claimSyntheticDelivery(id,appId)){result.skipped++;continue;}
+  try{const state=await dispatchClaim(id,appId);result[state]++;}catch{
+   // If a transaction aborts or process dies, retain the durable claim. No retry.
+   result.uncertain++;
+  }
+ }
+ return result;
 }
 export async function allowRecoveryAttempt(){
  if(!communicationEnabled())return false;
