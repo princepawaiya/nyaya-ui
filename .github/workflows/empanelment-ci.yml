@@ -27,6 +27,13 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - name: Protected staging lab configuration (no deployment)
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        run: |
+          docker compose -f staging/v4/compose.yml config --quiet
+          bash -n staging/v4/start.sh
+          node --check staging/v4/https-proxy.cjs
+          node --check scripts/v4-protected-auth-fixture.cjs
       - name: Dependency security inventory
         run: npm run test:security
       - run: npx tsc --noEmit
@@ -122,6 +129,7 @@ jobs:
           DB_USER: sam_ci
           DB_PASSWORD: synthetic-only
           SAMANJASYA_ADMIN_LOGIN_ENABLED: 'true'
+          SAMANJASYA_PROTECTED_FIXTURE: 'true'
           SAMANJASYA_INVITATIONS_ENABLED: 'true'
           SAMANJASYA_INVITATION_KEY: '0707070707070707070707070707070707070707070707070707070707070707'
           SAMANJASYA_STORAGE_KEY: '0808080808080808080808080808080808080808080808080808080808080808'
@@ -134,6 +142,7 @@ jobs:
           SAMANJASYA_SYNTHETIC_SMTP_ENABLED: 'false'
         run: |
           umask 077
+          export SAMANJASYA_ADMIN_MFA_KEY="$(openssl rand -hex 32)"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout /tmp/sam-v4-browser-key.pem -out /tmp/sam-v4-browser-cert.pem >/dev/null 2>&1
           node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001 > /tmp/sam-v4-browser-server.log 2>&1 &
           server=$!

@@ -6,16 +6,17 @@ const {createServer}=require("node:https");
 const {request}=require("node:http");
 const mysql=require("mysql2/promise");
 const engines=require("playwright");
+const auth=require("./v4-protected-auth-fixture.cjs");
 const base="https://127.0.0.1:3443";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REF!=="refs/heads/empanelment-v4.0-staging"||process.env.SAMANJASYA_INVITATION_ORIGIN!==base)throw Error("Isolated browser acceptance only");
 const engine=process.env.SAM_BROWSER_ENGINE;
 assert.ok(["chromium","webkit"].includes(engine));
 const cookie="__Host-samanjasya-admin";
 async function fixtures(db){
- await db.query("CREATE TABLE IF NOT EXISTS admin_sessions(token_hash CHAR(64) PRIMARY KEY,account_id CHAR(36) NOT NULL,expires_at DATETIME(3) NOT NULL,mfa_verified_at DATETIME(3) NOT NULL,revoked_at DATETIME(3) NULL)");
+ await auth.prepare(db);
  const token=async(role,expired=false)=>{
   const id=randomUUID(),value=randomBytes(32).toString("base64url");
-  await db.execute("INSERT INTO admin_accounts VALUES(?,1,?)",[id,"Synthetic browser "+role]);
+  await db.execute("INSERT INTO admin_accounts(id,active,display_name) VALUES(?,1,?)",[id,"Synthetic browser "+role]);
   await db.execute("INSERT INTO admin_roles VALUES(?,?)",[id,role]);
   await db.execute("INSERT INTO admin_sessions(token_hash,account_id,expires_at,mfa_verified_at) VALUES(?,?,IF(?=1,DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 2 MINUTE),DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 25 MINUTE)),DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND))",[createHash("sha256").update(value).digest("hex"),id,expired?1:0]);
   return value;
@@ -23,7 +24,7 @@ async function fixtures(db){
  const [links]=await db.query("SELECT r.draft_id,a.reference FROM invitation_reopenings r JOIN invitation_reattestations t ON t.reopening_id=r.reopening_id JOIN applications a ON a.id=r.application_id ORDER BY r.id DESC LIMIT 1");
  const [mail]=await db.query("SELECT a.reference FROM application_communication_deliveries d JOIN application_communications m ON m.id=d.communication_id JOIN applications a ON a.id=m.application_id WHERE d.state='accepted' AND m.kind='certificate_issued' LIMIT 1");
  assert.ok(links[0]&&mail[0]);
- return {draft:links[0].draft_id,reference:links[0].reference,mailReference:mail[0].reference,registrar:await token("registrar"),audit:await token("audit_officer"),expired:await token("registrar",true)};
+ return {draft:links[0].draft_id,reference:links[0].reference,mailReference:mail[0].reference,audit:await token("audit_officer"),expired:await token("registrar",true)};
 }
 function proxy(){
  return createServer({key:readFileSync("/tmp/sam-v4-browser-key.pem"),cert:readFileSync("/tmp/sam-v4-browser-cert.pem")},(req,res)=>{
@@ -65,7 +66,25 @@ async function main(){
      for(const endpoint of endpoints)assert.equal((await context.request.get(base+"/api/admin/"+endpoint)).status(),403);
      await context.clearCookies();
     }
-    await context.addCookies([{name:cookie,value:f.registrar,url:base,secure:true,httpOnly:true,sameSite:"Strict"}]);
+    const account=await auth.createAccount(db,"registrar");
+    const login=base+"/api/admin/login";
+    const code=auth.totp(account.secret);
+    assert.equal((await context.request.post(login,{headers:{origin:"https://untrusted.invalid"},data:{email:account.email,password:account.password,code}})).status(),401);
+    assert.equal((await context.request.post(login,{headers:{origin:"https://samanjasya-odr-empanelment.samanjasya.com"},data:{email:account.email,password:account.password,code}})).status(),401);
+    assert.equal((await context.request.post(login,{headers:{origin:base},data:{email:account.email,password:"incorrect synthetic password",code}})).status(),401);
+    const step=Math.floor(Date.now()/30000),validCodes=new Set([step-2,step-1,step,step+1,step+2].map(x=>auth.totp(account.secret,x)));
+    const wrongCode=Array.from({length:10},(_,i)=>String(i).padStart(6,"0")).find(x=>!validCodes.has(x));
+    assert.ok(wrongCode);assert.equal((await context.request.post(login,{headers:{origin:base},data:{email:account.email,password:account.password,code:wrongCode}})).status(),401);
+    await page.goto(base+"/admin/login");
+    await page.getByLabel("Email",{exact:true}).fill(account.email);await page.getByLabel("Password",{exact:true}).fill(account.password);
+    const usedCode=auth.totp(account.secret);await page.getByLabel("Authenticator code").fill(usedCode);
+    await Promise.all([page.waitForURL(base+"/admin",{timeout:20000}),page.getByRole("button",{name:"Secure sign in"}).click()]);
+    await visible(page,"Authenticated workspace");
+    const session=(await context.cookies(base)).find(c=>c.name===cookie);
+    assert.ok(session?.httpOnly&&session.secure&&session.sameSite==="Strict"&&session.path==="/");
+    assert.equal((await context.request.post(login,{headers:{origin:base},data:{email:account.email,password:account.password,code:usedCode}})).status(),401);
+    account.secret.fill(0);
+    assert.equal((await context.request.get(base+"/api/admin/invitations")).status(),200);
     assert.equal((await context.request.post(base+"/api/admin/invitations",{headers:{origin:"https://untrusted.invalid"},data:{action:"save",profile:{}}})).status(),403);
     await page.goto(base+"/admin/invitations");await visible(page,"Invitation-based empanelment");
     await page.getByRole("button",{name:"Invite to be an Arbitrator"}).click();
@@ -95,10 +114,16 @@ async function main(){
     await page.goto(base+"/admin/communications?reference="+encodeURIComponent(f.mailReference));
     await visible(page,"Application communication register");await visible(page,f.mailReference);
     await page.getByText("Captured locally — not sent",{exact:true}).waitFor({timeout:20000});await noOverflow(page);
+    assert.equal((await context.request.post(base+"/api/admin/logout",{headers:{origin:"https://untrusted.invalid"}})).status(),403);
+    assert.equal((await context.request.get(base+"/api/admin/invitations")).status(),200);
+    assert.equal((await context.request.post(base+"/api/admin/logout",{headers:{origin:base}})).status(),200);
+    assert.ok(!(await context.cookies(base)).find(c=>c.name===cookie));
+    await context.addCookies([{name:cookie,value:session.value,url:base,secure:true,httpOnly:true,sameSite:"Strict"}]);
+    assert.equal((await context.request.get(base+"/api/admin/invitations")).status(),403);
     assert.deepEqual(errors,[],"Uncaught browser errors; failed request paths: "+JSON.stringify(failed.slice(-10)));
    }finally{await context.close();}
   }
-  console.log("PASS: "+engine+" authenticated registrar desktop/mobile/narrow workspaces, persisted invitation draft, protected sessions and cross-origin rejection.");
+  console.log("PASS: "+engine+" authenticated registrar desktop/mobile/narrow workspaces, persisted invitation draft, real password/TOTP login, secure cookies, replay rejection, logout/revocation, protected sessions and cross-origin rejection.");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(()=>resolve()));await db.end();}
 }
 main().catch(e=>{console.error("Authenticated browser acceptance failed:",e.message);process.exitCode=1;});
