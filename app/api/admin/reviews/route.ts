@@ -1,9 +1,10 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
 import {recordReview} from "../../../../lib/review-records";
 export const runtime="nodejs";
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  const reply=(status:number,message?:string)=>NextResponse.json({ok:status===201,message},{status,headers:{"Cache-Control":"no-store"}});
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403,"Review recording is disabled or request origin is invalid.");
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
@@ -16,3 +17,5 @@ export async function POST(req:NextRequest){
  if(!data||typeof data.reference!=="string"||!data.review||typeof data.review!=="object"||Array.isArray(data.review)||!["eligibility","assessment","training"].includes(data.review.kind))return reply(400);
  try{await recordReview(session,data.reference,data.review);return reply(201);}catch(e){const safe=["Review recording unavailable","Invalid reference","Registrar eligibility authority required","Invalid review","Invalid assessment","Invalid score","Score required","Score not permitted for exemption","Invalid training","Invalid completion date","Completion date required","Completion date only permitted when completed","Application unavailable","Final institutional decision recorded","Rules version mismatch","Eligibility stage locked","Eligibility prerequisite not met","Assessment stage locked","Assessment prerequisite not met","Supporting CV required"];const m=e instanceof Error?e.message:"";return reply(422,safe.includes(m)?m:"Database could not record review. Contact administrator.");}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

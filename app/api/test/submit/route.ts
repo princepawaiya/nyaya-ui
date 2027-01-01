@@ -1,6 +1,7 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextResponse} from "next/server";
 export const runtime="nodejs";
-export async function POST(req:Request){
+async function maintenanceOriginalPOST(req:Request){
  const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
  if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({success:false},403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({success:false},415);
@@ -39,3 +40,5 @@ export async function POST(req:Request){
  return reply({success:true,score,passed:score>=16,certificateGenerated:false,practiceOnly:true});
  }catch{return reply({success:false},400);}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

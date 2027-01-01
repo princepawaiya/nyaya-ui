@@ -1,9 +1,10 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import { NextResponse } from "next/server";
 import { authenticateAdmin } from "../../../../lib/admin-login";
 import { adminCookieName,adminCookieOptions } from "../../../../lib/admin-session";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
-export async function POST(request:Request){
+async function maintenanceOriginalPOST(request:Request){
  const fail=()=>NextResponse.json({ok:false,message:"Login unavailable or credentials invalid."},{status:401,headers});
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true")return fail();
  if(request.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return fail();
@@ -21,3 +22,5 @@ export async function POST(request:Request){
   return response;
  }catch{return fail();}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

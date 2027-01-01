@@ -1,10 +1,11 @@
+import {maintenanceRoute} from "../../../lib/maintenance-route";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { approvedPolicies } from "../../../lib/approved-policies";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
-export async function GET(request:Request){
+async function maintenanceOriginalGET(request:Request){
  try {
   const policies=await approvedPolicies();
   const kind=new URL(request.url).searchParams.get("document");
@@ -21,3 +22,5 @@ export async function GET(request:Request){
   return NextResponse.json({error:"Approved policies are not available."},{status:503,headers});
  }
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);

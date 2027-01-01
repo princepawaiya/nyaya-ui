@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
@@ -15,11 +16,11 @@ async function auth(req:NextRequest){
 }
 function decode(v:unknown):Question{return typeof v==="string"?JSON.parse(v):v as Question;}
 const latest="SELECT q.* FROM assessment_question_versions q JOIN (SELECT question_id,MAX(version) version FROM assessment_question_versions GROUP BY question_id) l ON l.question_id=q.question_id AND l.version=q.version";
-export async function GET(req:NextRequest){
+async function maintenanceOriginalGET(req:NextRequest){
  if(!await auth(req))return reply({message:"Question bank unavailable"},403);
  try{const [rows]=await getPool().query<RowDataPacket[]>(latest+" ORDER BY q.category,q.question_id LIMIT 5000");return reply({questions:rows.map(r=>({...decode(r.question_json),status:r.review_status}))});}catch{return reply({message:"Question bank database unavailable"},503);}
 }
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  const session=await auth(req);
  if(!session||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({message:"Access denied"},403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"JSON required"},415);
@@ -69,3 +70,7 @@ export async function POST(req:NextRequest){
  await c.commit();return reply({ok:true});
  }catch(e){await c.rollback().catch(()=>{});const m=e instanceof Error?e.message:"";return reply({message:["Invalid question","Import requires 1–300 questions","Bank capacity exceeded","Invalid question reference","Question changed; refresh","Explicit source review required","Duplicate approved question","Invalid action","Duplicate question import; no questions added","Approval requires 1–300 questions","Question bank busy; retry"].includes(m)?m:"Question bank update could not be confirmed"},422);}finally{try{await c.query("SELECT RELEASE_LOCK('samanjasya_question_bank_write')");c.release();}catch{c.destroy();}}
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

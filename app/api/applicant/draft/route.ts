@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {approvedPolicies} from "../../../../lib/approved-policies";
 import {createHash} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -24,7 +25,7 @@ async function reserveDraftRequest(){
   await c.commit();return true;
  }catch(e){await c.rollback();throw e;}finally{c.release();}
 }
-export async function POST(request:Request){
+async function maintenanceOriginalPOST(request:Request){
  if(!draftsEnabled())return response({ok:false,message:"Draft service unavailable."},503);
  if(request.headers.get("origin")!==origin||!request.headers.get("content-type")?.startsWith("application/json"))return response({ok:false},403);
  try{
@@ -47,4 +48,8 @@ export async function POST(request:Request){
  }catch{return response({ok:false,message:"Draft request could not be processed."},400);}
 }
 
-export async function GET(){return response({available:draftsEnabled()});}
+async function maintenanceOriginalGET(){return response({available:draftsEnabled()});}
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);

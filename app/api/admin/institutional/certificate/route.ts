@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../../lib/mysql-admin-session";
@@ -9,7 +10,7 @@ async function sessionFor(req:NextRequest){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true")return null;
  return verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
 }
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers});
  if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
  const session=await sessionFor(req);
@@ -32,7 +33,7 @@ export async function POST(req:NextRequest){
  return NextResponse.json({ok:false,message},{status:422,headers});
  }
 }
-export async function GET(req:NextRequest){
+async function maintenanceOriginalGET(req:NextRequest){
  const session=await sessionFor(req);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"))return NextResponse.json({ok:false},{status:403,headers});
  try{
@@ -40,3 +41,7 @@ export async function GET(req:NextRequest){
  return new NextResponse(Buffer.from(bytes),{headers:{...headers,"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=empanelment-certificate.pdf","X-Content-Type-Options":"nosniff"}});
  }catch{return NextResponse.json({ok:false},{status:404,headers});}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);

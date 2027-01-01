@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextResponse} from "next/server";
 import {getPool} from "../../../../lib/mysql-pool";
 import {loadRevisionState,reviseApplication} from "../../../../lib/application-revision";
@@ -7,7 +8,7 @@ import {approvedPolicies} from "../../../../lib/approved-policies";
 import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
-export async function POST(req:Request){
+async function maintenanceOriginalPOST(req:Request){
  if(process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED!=="true"||process.env.SAMANJASYA_PROGRESS_UPDATES_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({ok:false},403);
  try{
  const reference=(req.headers.get("x-application-reference")??"").trim().toUpperCase(),code=req.headers.get("x-application-code")??"";if(!referenceValid(reference)||!codeValid(code))return reply({ok:false},400);
@@ -18,3 +19,5 @@ export async function POST(req:Request){
  const form=await new Response(Buffer.concat(chunks),{headers:{"Content-Type":req.headers.get("content-type")!}}).formData();const rulesSha256=form.get("rulesSha256"),privacySha256=form.get("privacySha256");if(typeof rulesSha256!=="string"||typeof privacySha256!=="string")return reply({ok:false},400);form.delete("rulesSha256");form.delete("privacySha256");const result=await reviseApplication(reference,code,form,await approvedPolicies(),{rulesSha256,privacySha256},req.headers.get("x-request-id")??"",scanDocuments);return reply(result,result.ok?201:400);
  }catch(e){const message=e instanceof Error?e.message:"";const safe=["Revision unavailable","Invalid revision request","Registered contact details cannot be changed here","Existing documents cannot be replaced here; contact the Registrar","Application changed during screening","Policy changed; applicant must review and accept again","Unsupported document format"];if(safe.includes(message))return reply({ok:false,errors:[message]},400);console.error("Revision failure",String((e as {code?:string})?.code??"unknown"));return reply({ok:false,message:"Revision could not be confirmed."},503);}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

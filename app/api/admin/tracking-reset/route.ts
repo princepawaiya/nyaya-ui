@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
 import {newAccessCode} from "../../../../lib/application-credentials";
@@ -7,7 +8,7 @@ import {getPool} from "../../../../lib/mysql-pool";
 import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);if(!session)return reply({ok:false},403);
  try{const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
@@ -27,3 +28,5 @@ export async function POST(req:NextRequest){
  }catch{await c.rollback();return reply({ok:false},503);}finally{c.release();}
  }catch{return reply({ok:false},400);}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

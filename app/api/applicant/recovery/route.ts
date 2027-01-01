@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextResponse} from "next/server";
 import {newAccessCode} from "../../../../lib/application-credentials";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -6,7 +7,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const deny=()=>reply({ok:false,message:"Recovery could not be verified. Check your details or request institutional assistance."},400);
-export async function POST(req:Request){
+async function maintenanceOriginalPOST(req:Request){
  if(process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return deny();
  try{const reader=req.body?.getReader();if(!reader)return deny();let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();return deny();}chunks.push(value);}
  const raw=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!raw||typeof raw!=="object"||Array.isArray(raw))return deny();
@@ -23,3 +24,5 @@ export async function POST(req:Request){
  }catch{await c.rollback();return reply({ok:false,message:"Recovery temporarily unavailable. Contact empanelment@samanjasya.com."},503);}finally{c.release();}
  }catch{return deny();}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

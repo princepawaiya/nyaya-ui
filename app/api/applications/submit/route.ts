@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import { NextResponse } from "next/server";
 import {documentCategories} from "../../../../lib/application-validation";
 import { submitApplication } from "../../../../lib/submission-service";
@@ -10,8 +11,8 @@ import { reserve, markOutcome } from "../../../../lib/submission-requests";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
 const submissionsAvailable=async()=>process.env.SAMANJASYA_SUBMISSIONS_ENABLED==="true"&&await scannerReady();
-export async function GET(){return NextResponse.json({available:await submissionsAvailable()},{headers});}
-export async function POST(request:Request){
+async function maintenanceOriginalGET(){return NextResponse.json({available:await submissionsAvailable()},{headers});}
+async function maintenanceOriginalPOST(request:Request){
  if(process.env.SAMANJASYA_SUBMISSIONS_ENABLED!=="true") return NextResponse.json({success:false,message:"Applications are not open."},{status:503,headers});
  if(!await submissionsAvailable()) return NextResponse.json({success:false,message:"Application service unavailable."},{status:503,headers});
  if(request.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!request.headers.get("content-type")?.startsWith("multipart/form-data;"))return NextResponse.json({success:false},{status:403,headers});
@@ -36,3 +37,7 @@ export async function POST(request:Request){
   return NextResponse.json({success:false,message:"Application could not be processed."},{status:503,headers});
  }
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

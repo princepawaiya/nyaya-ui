@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
 import {adminCookieName,verifyAdminSession} from "../../../../../../lib/admin-session";
@@ -9,7 +10,7 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const deny=()=>NextResponse.json({ok:false},{status:404,headers});
-export async function GET(req:NextRequest,{params}:{params:Promise<{reference:string;documentId:string}>}){
+async function maintenanceOriginalGET(req:NextRequest,{params}:{params:Promise<{reference:string;documentId:string}>}){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_DOCUMENT_DOWNLOAD_ENABLED!=="true")return deny();
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="super_admin"||r==="scrutiny_officer"))return deny();
@@ -33,3 +34,5 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{reference:st
  }catch(e){await c.rollback();throw e;}finally{c.release();}
  }catch{return deny();}
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);

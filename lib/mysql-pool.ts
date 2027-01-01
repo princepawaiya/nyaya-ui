@@ -1,8 +1,10 @@
+import {assertMaintenanceLease} from "./maintenance-control";
 import mysql from "mysql2/promise";
 import { mysqlDatabase } from "./mysql-adapter";
 
 let pool: ReturnType<typeof mysql.createPool> | undefined;
 export function getPool() {
+ assertMaintenanceLease();
  if(pool) return pool;
  const {DB_HOST,DB_PORT,DB_USER,DB_NAME,DB_PASSWORD}=process.env;
  if(!DB_HOST || !DB_USER || !DB_NAME || !DB_PASSWORD) throw new Error("Database configuration unavailable");

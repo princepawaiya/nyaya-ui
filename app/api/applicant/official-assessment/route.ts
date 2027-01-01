@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextResponse} from "next/server";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -7,7 +8,7 @@ import {answersOf,paperOf,finalizeAttempt,type Attempt} from "../../../../lib/as
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
-export async function POST(req:Request){
+async function maintenanceOriginalPOST(req:Request){
  if(process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED!=="true"||process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true")return reply({message:"Assessment unavailable"},503);
  if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"Access denied"},403);
  let b;try{
@@ -74,3 +75,5 @@ export async function POST(req:Request){
  }catch{await c.rollback().catch(()=>{});return reply({message:"Assessment temporarily unavailable"},503);}finally{c.release();}
 }
 
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

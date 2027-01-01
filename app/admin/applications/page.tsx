@@ -1,3 +1,4 @@
+import {maintenancePage} from "../../../lib/maintenance-page";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminCookieName,verifyAdminSession } from "../../../lib/admin-session";
@@ -8,7 +9,7 @@ import type { RowDataPacket } from "mysql2";
 function nameOf(raw:unknown){try{const d=typeof raw==="string"?JSON.parse(raw):raw as Record<string,unknown>;return [d?.title,d?.firstName,d?.lastName].filter(v=>typeof v==="string").join(" ")||"Not provided";}catch{return "Not provided";}}
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
-export default async function Applications({searchParams}:{searchParams:Promise<{q?:string;status?:string;page?:string}>}){
+async function Applications({searchParams}:{searchParams:Promise<{q?:string;status?:string;page?:string}>}){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true")redirect("/admin/login");
  const session=await verifyAdminSession(mysqlAdminSessionStore,(await cookies()).get(adminCookieName)?.value).catch(()=>null);
  if(!session)redirect("/admin/login");
@@ -33,3 +34,5 @@ export default async function Applications({searchParams}:{searchParams:Promise<
  {failed?<p role="alert">Application register unavailable. Confirm review migrations have been applied.</p>:<div className="bg-white border rounded-xl overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b"><th className="p-4">Applicant / reference</th><th className="p-4">Application</th><th className="p-4">Scrutiny</th><th className="p-4">Eligibility</th><th className="p-4">Assessment</th><th className="p-4">ODR training</th><th className="p-4">Received (IST)</th></tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={String(r.reference)} className="border-b"><td className="p-4"><strong className="block">{nameOf(r.applicant_data)}</strong><a className="text-xs underline break-all" href={(session.roles.includes("registrar")?"/admin/applications/":"/admin/institutional?reference=")+encodeURIComponent(String(r.reference))}>{String(r.reference)}</a></td><td className="p-4">{String(r.status)}</td><td className="p-4">{String(r.scrutiny_outcome??"—").replace(/_/g," ")}</td><td className="p-4">{String(r.eligibility_outcome??"—").replace(/_/g," ")}</td><td className="p-4">{String(r.assessment_outcome??"—").replace(/_/g," ")}</td><td className="p-4">{String(r.training_outcome??"—").replace(/_/g," ")}</td><td className="p-4">{new Date(r.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</td></tr>)}</tbody></table>{!rows.length&&<p className="p-4">No matching applications.</p>}</div>}
  {!failed&&session.roles.includes("super_admin")&&process.env.SAMANJASYA_REJECTED_PURGE_ENABLED==="true"&&<PurgeControls references={rows.slice(0,25).map(r=>String(r.reference))}/>}<nav className="flex gap-5 mt-5">{page>1&&<a href={link(page-1)}>Previous</a>}<span>Page {page}</span>{rows.length>25&&page<10000&&<a href={link(page+1)}>Next</a>}</nav></main>;
 }
+
+export default maintenancePage(Applications);

@@ -1,10 +1,11 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import { NextResponse } from "next/server";
 import { realpath, stat, access } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-export async function GET(){
+async function maintenanceOriginalGET(){
  const headers={"Cache-Control":"no-store"};
  try {
   const configured=process.env.SAMANJASYA_PRIVATE_STORAGE;
@@ -21,3 +22,5 @@ export async function GET(){
   return NextResponse.json({storage:"unavailable"},{status:503,headers});
  }
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);

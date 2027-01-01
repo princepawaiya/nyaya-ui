@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextResponse} from "next/server";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -5,8 +6,8 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const enabled=()=>process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED==="true";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-export async function GET(){return reply({available:enabled()});}
-export async function POST(req:Request){
+async function maintenanceOriginalGET(){return reply({available:enabled()});}
+async function maintenanceOriginalPOST(req:Request){
  if(!enabled())return reply({ok:false},503);
  if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  try{
@@ -57,3 +58,7 @@ export async function POST(req:Request){
  return reply({ok:true,status,examination,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
  }catch{return reply({ok:false},503);}
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

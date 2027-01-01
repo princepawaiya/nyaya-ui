@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID,randomBytes} from "node:crypto";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
@@ -8,7 +9,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const roles=["registrar","scrutiny_officer","assessment_officer","committee_member","audit_officer"];
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  const s=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);if(!s?.roles.includes("super_admin"))return reply({ok:false},403);
  try{
@@ -45,3 +46,5 @@ export async function POST(req:NextRequest){
  }catch{await c.rollback();return reply({ok:false},422);}finally{c.release();}
  }catch{return reply({ok:false},400);}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

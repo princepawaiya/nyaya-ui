@@ -1,8 +1,9 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import { NextRequest,NextResponse } from "next/server";
 import { adminCookieName,adminCookieOptions,revokeAdminSession } from "../../../../lib/admin-session";
 import { mysqlAdminSessionStore } from "../../../../lib/mysql-admin-session";
 export const runtime="nodejs";
-export async function POST(request:NextRequest){
+async function maintenanceOriginalPOST(request:NextRequest){
  const headers={"Cache-Control":"no-store"};
  if(request.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return NextResponse.json({ok:false},{status:403,headers});
  try{
@@ -12,3 +13,5 @@ export async function POST(request:NextRequest){
   return response;
  }catch{return NextResponse.json({ok:false},{status:503,headers});}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

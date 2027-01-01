@@ -1,9 +1,10 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
 import {recordInstitutionalDecision} from "../../../../lib/institutional-decision";
 export const runtime="nodejs";
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
@@ -25,3 +26,5 @@ export async function POST(req:NextRequest){
  return NextResponse.json({ok:false,message},{status:422,headers:{"Cache-Control":"no-store"}});
  }
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

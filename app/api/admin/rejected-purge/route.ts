@@ -1,10 +1,11 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
 import {purgeRejected,finishRejectedPurge} from "@/lib/rejected-purge";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-export async function POST(req:NextRequest){
+async function maintenanceOriginalPOST(req:NextRequest){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_REJECTED_PURGE_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session?.roles.includes("super_admin"))return reply({ok:false},403);
@@ -17,3 +18,5 @@ export async function POST(req:NextRequest){
  return reply({ok:true,...await purgeRejected(session,b.references,b.confirmation,b.retentionConfirmed,b.reason)});
  }catch{return reply({ok:false,message:"Deletion not confirmed. Check retention, legal holds, current register and pending cleanup before retrying."},422);}
 }
+
+export const POST=maintenanceRoute(maintenanceOriginalPOST);

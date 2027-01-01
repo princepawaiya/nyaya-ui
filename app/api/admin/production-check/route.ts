@@ -1,3 +1,4 @@
+import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
@@ -16,7 +17,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-export async function GET(req:NextRequest){
+async function maintenanceOriginalGET(req:NextRequest){
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_SUBMISSIONS_ENABLED==="true")return reply({error:"Unavailable"},404);
  const s=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!s?.roles.includes("super_admin"))return reply({error:"Administrator login required"},403);
@@ -71,3 +72,5 @@ export async function GET(req:NextRequest){
  finally{if(testId){try{const root=await realpath(process.env.SAMANJASYA_PRIVATE_STORAGE??"");await rm(path.join(root,testId),{recursive:true,force:true});checks.submissionCleanup=true;}catch{}}}
  return reply({passed:Object.values(checks).every(Boolean),checks,publicSubmissions:false});
 }
+
+export const GET=maintenanceRoute(maintenanceOriginalGET);
