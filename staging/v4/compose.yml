@@ -1,0 +1,63 @@
+# Private disposable lab. No live volumes, credentials, external networks or public ports.
+name: sam-v4-protected-lab
+services:
+  database:
+    image: mariadb:11.4
+    command: ["--port=33078","--bind-address=127.0.0.1"]
+    environment:
+      MARIADB_DATABASE: sam_ci_invitation
+      MARIADB_USER: sam_ci
+      MARIADB_PASSWORD: synthetic-only
+      MARIADB_ROOT_PASSWORD: synthetic-root
+    ports:
+      - "127.0.0.1:3443:3443"
+    networks: [lab]
+    healthcheck:
+      test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    mem_limit: 1g
+    cpus: 1.5
+    restart: "no"
+  app:
+    build:
+      context: ../..
+      dockerfile: staging/v4/Dockerfile
+    network_mode: "service:database"
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      DB_HOST: "127.0.0.1"
+      DB_PORT: "33078"
+      DB_NAME: sam_ci_invitation
+      DB_USER: sam_ci
+      DB_PASSWORD: synthetic-only
+      SAMANJASYA_PROTECTED_FIXTURE: "true"
+      SAMANJASYA_ADMIN_LOGIN_ENABLED: "true"
+      SAMANJASYA_INVITATIONS_ENABLED: "true"
+      SAMANJASYA_INVITATION_ORIGIN: "https://127.0.0.1:3443"
+      SAMANJASYA_INVITATION_KEY: "0707070707070707070707070707070707070707070707070707070707070707"
+      SAMANJASYA_STORAGE_KEY: "0808080808080808080808080808080808080808080808080808080808080808"
+      SAMANJASYA_COMMUNICATIONS_ENABLED: "true"
+      SAMANJASYA_CORRECTIONS_ENABLED: "true"
+      SAMANJASYA_INVITATION_REOPEN_ENABLED: "true"
+      SAMANJASYA_APPLICANT_TRACKING_ENABLED: "true"
+      SAMANJASYA_PROGRESS_UPDATES_ENABLED: "true"
+      SAMANJASYA_REVIEW_RECORDING_ENABLED: "true"
+      SAMANJASYA_INSTITUTIONAL_DECISIONS_ENABLED: "true"
+      SAMANJASYA_SUBMISSIONS_ENABLED: "false"
+      SAMANJASYA_APPLICANT_DRAFTS_ENABLED: "false"
+      SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED: "false"
+      SAMANJASYA_CLAMAV_ENABLED: "false"
+      SAMANJASYA_SYNTHETIC_SMTP_ENABLED: "false"
+      SAMANJASYA_REJECTED_PURGE_ENABLED: "false"
+      SAMANJASYA_PRIVATE_STORAGE: /tmp/sam-v4-lab/private
+      NEXT_TELEMETRY_DISABLED: "1"
+    mem_limit: 2g
+    cpus: 2.0
+    restart: "no"
+networks:
+  lab:
+    internal: true

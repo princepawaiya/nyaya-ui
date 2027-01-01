@@ -1,4 +1,5 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {approvedPolicies} from "../../../../lib/approved-policies";
 import {createHash} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -8,7 +9,7 @@ import {createDraft,saveDraft,getDraft,deleteDraft,draftsEnabled} from "../../..
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
 const response=(body:unknown,status=200)=>NextResponse.json(body,{status,headers});
-const origin="https://samanjasya-odr-empanelment.samanjasya.com";
+
 // Fixed global budget bounds anonymous requests without trusting forwarded IP headers.
 async function reserveDraftRequest(){
  const scope=createHash("sha256").update("applicant-draft:global").digest("hex");
@@ -27,7 +28,7 @@ async function reserveDraftRequest(){
 }
 async function maintenanceOriginalPOST(request:Request){
  if(!draftsEnabled())return response({ok:false,message:"Draft service unavailable."},503);
- if(request.headers.get("origin")!==origin||!request.headers.get("content-type")?.startsWith("application/json"))return response({ok:false},403);
+ if(!institutionalWriteOrigin(request.headers.get("origin"))||!request.headers.get("content-type")?.startsWith("application/json"))return response({ok:false},403);
  try{
   if(!await reserveDraftRequest())return response({ok:false,message:"Please try again later."},429);
   const reader=request.body?.getReader();if(!reader)return response({ok:false},400);

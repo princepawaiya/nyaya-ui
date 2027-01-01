@@ -1,4 +1,5 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {getPool} from "../../../../lib/mysql-pool";
 import {verifyAdminPassword,hashAdminPassword} from "../../../../lib/admin-password";
@@ -9,7 +10,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
 async function maintenanceOriginalPOST(req:NextRequest){
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin"))||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  try{const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  const email=typeof b.email==="string"?b.email.trim().toLowerCase():"";if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||typeof b.invitation!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(b.invitation)||!["start","finish"].includes(b.action)||!await reserveAdminLoginAttempt(email))return reply({ok:false},401);
  const c=await getPool().getConnection();try{await c.beginTransaction();

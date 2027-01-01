@@ -1,4 +1,5 @@
 import "server-only";
+import {guardV4Retention} from "./v4-retention-guard";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {purgeApplicationDocuments} from "./private-document-storage";
@@ -18,6 +19,7 @@ export async function purgeRejected(session:VerifiedSession,references:string[],
   await c.beginTransaction();
   for(const ref of [...references].sort()){
    const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data FROM applications WHERE reference=? FOR UPDATE",[ref]);const id=apps[0]?.id;if(!id)throw Error("Application unavailable");
+   await guardV4Retention(c,String(id));
    const [guards]=await c.execute<RowDataPacket[]>("SELECT EXISTS(SELECT 1 FROM rejected_purge_holds WHERE application_id=?) AS held,EXISTS(SELECT 1 FROM official_assessment_attempts WHERE application_id=? AND state IN ('authorized','started')) AS active_exam,EXISTS(SELECT 1 FROM submission_requests WHERE application_id=? AND outcome<>'committed') AS pending_submission",[id,id,id]);
    if(Object.values(guards[0]).some(v=>Number(v)===1))throw Error("Protected record");
    const data=typeof apps[0].applicant_data==="string"?JSON.parse(apps[0].applicant_data):apps[0].applicant_data;
@@ -32,6 +34,32 @@ export async function purgeRejected(session:VerifiedSession,references:string[],
    await c.execute("DELETE FROM applicant_drafts WHERE application_reference=(SELECT reference FROM applications WHERE id=?)",[id]);
    // Keep the non-identifying idempotency reservation to prevent replay of a completed submission.
    await c.execute("UPDATE submission_requests SET application_id=NULL WHERE application_id=?",[id]);
+   // Remove the display reference only during authorised permanent purge.
+   const [referenceTables]=await c.execute<RowDataPacket[]>(
+    "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('application_name_sequences','application_display_references','invitation_display_references','global_display_reference_registry')"
+   );
+
+   const referenceTableCount=Number(referenceTables[0]?.n);
+
+   if(referenceTableCount!==0&&referenceTableCount!==4)
+    throw Error("Incomplete display reference migration");
+
+   if(referenceTableCount===4){
+
+    // Remove the personal reference reservation during authorised purge.
+    // Preserve the shared sequence counter.
+    await c.execute(
+     "DELETE FROM global_display_reference_registry WHERE record_type='application' AND record_id=?",
+     [id]
+    );
+
+    await c.execute(
+     "DELETE FROM application_display_references WHERE application_id=?",
+     [id]
+    );
+   }
+
+   // Preserve sequence counters to prevent reference reuse.
    await c.execute("DELETE FROM applications WHERE id=?",[id]);
    await c.execute("INSERT INTO deleted_applicants(applicant_name,deleted_at,reason) VALUES(?,UTC_TIMESTAMP(3),?)",[names.get(id)!,reason.trim()]);
    await c.execute("INSERT INTO rejected_purge_audit(officer_id,event_type) VALUES(?,'database_deleted')",[actor]);

@@ -1,4 +1,5 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import { NextResponse } from "next/server";
 import {documentCategories} from "../../../../lib/application-validation";
 import { submitApplication } from "../../../../lib/submission-service";
@@ -15,7 +16,7 @@ async function maintenanceOriginalGET(){return NextResponse.json({available:awai
 async function maintenanceOriginalPOST(request:Request){
  if(process.env.SAMANJASYA_SUBMISSIONS_ENABLED!=="true") return NextResponse.json({success:false,message:"Applications are not open."},{status:503,headers});
  if(!await submissionsAvailable()) return NextResponse.json({success:false,message:"Application service unavailable."},{status:503,headers});
- if(request.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!request.headers.get("content-type")?.startsWith("multipart/form-data;"))return NextResponse.json({success:false},{status:403,headers});
+ if(!institutionalWriteOrigin(request.headers.get("origin"))||!request.headers.get("content-type")?.startsWith("multipart/form-data;"))return NextResponse.json({success:false},{status:403,headers});
  const size=Number(request.headers.get("content-length"));
  if(!Number.isSafeInteger(size)||size<=0||size>64*1024*1024) return NextResponse.json({success:false,message:"Invalid request size."},{status:413,headers});
  try {

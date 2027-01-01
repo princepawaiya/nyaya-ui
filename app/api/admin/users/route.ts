@@ -1,5 +1,7 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {validApplicationReference} from "../../../../lib/application-reference-lookup";
 import {NextRequest,NextResponse} from "next/server";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {randomUUID,randomBytes} from "node:crypto";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
@@ -10,7 +12,7 @@ export const runtime="nodejs";
 const roles=["registrar","scrutiny_officer","assessment_officer","committee_member","audit_officer"];
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
 async function maintenanceOriginalPOST(req:NextRequest){
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin"))||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  const s=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);if(!s?.roles.includes("super_admin"))return reply({ok:false},403);
  try{
  const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
@@ -37,8 +39,49 @@ async function maintenanceOriginalPOST(req:NextRequest){
  await c.execute("DELETE FROM applicant_recovery_grants WHERE account_id=?",[id]);await c.execute("DELETE FROM admin_roles WHERE account_id=?",[id]);for(const role of selected)await c.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[id,role]);await c.execute("UPDATE institutional_authorities SET active=0 WHERE account_id=?",[id]);await c.execute("UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP(3) WHERE account_id=? AND revoked_at IS NULL",[id]);
  }else{
  const reference=typeof b.reference==="string"?b.reference.trim().toUpperCase():"",authority=typeof b.authority==="string"?b.authority.trim():"";
- if(!/^SAM-[0-9]{4}-[0-9A-F-]{36}$/.test(reference)||action==="assign"&&(!authority||authority.length>255))throw Error();
- const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);if(!apps.length)throw Error();
+ if(!validApplicationReference(reference)||action==="assign"&&(!authority||authority.length>255))throw Error();
+
+ const [direct]=await c.execute<RowDataPacket[]>(
+  "SELECT id FROM applications WHERE reference=? FOR UPDATE",
+  [reference]
+ );
+
+ const candidates=new Set<string>(
+  direct.map(row=>String(row.id))
+ );
+
+ const [schema]=await c.execute<RowDataPacket[]>(
+  "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('application_name_sequences','application_display_references','invitation_display_references','global_display_reference_registry')"
+ );
+
+ const count=Number(schema[0]?.n);
+
+ if(count!==0&&count!==4)
+  throw Error("Incomplete reference migration");
+
+ if(count===4){
+
+  const [aliases]=await c.execute<RowDataPacket[]>(
+   "SELECT a.id FROM application_display_references d JOIN applications a ON a.id=d.application_id WHERE d.display_reference=? FOR UPDATE",
+   [reference]
+  );
+
+  for(const row of aliases)
+   candidates.add(String(row.id));
+
+  const [linked]=await c.execute<RowDataPacket[]>(
+   "SELECT a.id FROM invitation_display_references d JOIN invitation_handovers h ON h.draft_id=d.draft_id JOIN applications a ON a.id=h.application_id WHERE d.display_reference=? FOR UPDATE",
+   [reference]
+  );
+
+  for(const row of linked)
+   candidates.add(String(row.id));
+ }
+
+ if(candidates.size!==1)
+  throw Error("Application reference unavailable or ambiguous");
+
+ const apps=[{id:[...candidates][0]}];
  if(action==="assign")await c.execute("INSERT INTO institutional_authorities(application_id,account_id,authority_reference,active) VALUES(?,?,?,1) ON DUPLICATE KEY UPDATE authority_reference=VALUES(authority_reference),active=1",[apps[0].id,id,authority]);
  else await c.execute("UPDATE institutional_authorities SET active=0 WHERE application_id=? AND account_id=?",[apps[0].id,id]);
  }}

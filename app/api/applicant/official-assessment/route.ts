@@ -1,4 +1,5 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {NextResponse} from "next/server";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -10,7 +11,7 @@ export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 async function maintenanceOriginalPOST(req:Request){
  if(process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED!=="true"||process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true")return reply({message:"Assessment unavailable"},503);
- if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"Access denied"},403);
+ if(!institutionalWriteOrigin(req.headers.get("origin"))||!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"Access denied"},403);
  let b;try{
  const reader=req.body?.getReader();if(!reader)return reply({message:"Missing body"},400);
  let size=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16000){await reader.cancel();return reply({message:"Request too large"},413);}chunks.push(value);}

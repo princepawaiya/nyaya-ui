@@ -10,6 +10,7 @@ type StoredDocument = Awaited<ReturnType<typeof storeDocument>>;
 export interface Transaction {
  query(sql:string, params:unknown[]):Promise<unknown>;
  nextReferenceSerial?(year:number):Promise<number>;
+ nextDisplayReference?(applicationId:string,fullName:string):Promise<string|null>;
 }
 export interface Database {
  // Adapter must use a single connection, BEGIN/COMMIT/ROLLBACK and release it.
@@ -30,6 +31,18 @@ export async function persistApplication(db:Database, application:ValidApplicati
   await tx.query("INSERT INTO application_acceptances (application_id,accepted_at,applicant_name,declaration_date,rules_version,rules_sha256,privacy_version,privacy_sha256,acceptance_text,truth_accepted,discretion_accepted,rules_accepted,privacy_accepted) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13)",[acceptance.applicationId,acceptance.acceptedAt,acceptance.applicantName,acceptance.declarationDate,acceptance.rulesVersion,acceptance.rulesSha256,acceptance.privacyVersion,acceptance.privacySha256,JSON.stringify(acceptance.acceptanceText),acceptance.truthAccepted,acceptance.discretionAccepted,acceptance.rulesAccepted,acceptance.privacyAccepted]);
   await tx.query("INSERT INTO application_audit (application_id,actor_id,event_type) VALUES ($1,$2,$3)",[acceptance.applicationId,"submission-service","application_received"]);
   await tx.query("INSERT INTO applicant_tracking (application_id,access_hash) VALUES ($1,$2)",[acceptance.applicationId,createHash("sha256").update(trackingCode).digest("hex")]);
-  return {reference,acceptedAt:acceptance.acceptedAt,trackingCode};
+  const displayReference=tx.nextDisplayReference
+   ?await tx.nextDisplayReference(
+     acceptance.applicationId,
+     acceptance.applicantName
+    )
+   :null;
+
+  return {
+   reference,
+   ...(displayReference?{displayReference}:{}),
+   acceptedAt:acceptance.acceptedAt,
+   trackingCode
+  };
  });
 }

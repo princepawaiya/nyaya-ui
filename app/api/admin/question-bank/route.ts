@@ -1,4 +1,5 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
@@ -22,7 +23,7 @@ async function maintenanceOriginalGET(req:NextRequest){
 }
 async function maintenanceOriginalPOST(req:NextRequest){
  const session=await auth(req);
- if(!session||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({message:"Access denied"},403);
+ if(!session||!institutionalWriteOrigin(req.headers.get("origin")))return reply({message:"Access denied"},403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"JSON required"},415);
  let b;try{const reader=req.body?.getReader();if(!reader)return reply({message:"Missing body"},400);let n=0;const chunks:Uint8Array[]=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>2000000){await reader.cancel();return reply({message:"Import exceeds size limit"},413);}chunks.push(value);}b=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!b||typeof b!=="object"||Array.isArray(b))throw Error();}catch{return reply({message:"Invalid request"},400);}
  if(b.action==="generate"){try{validateSettings(b.settings);const [rows]=await getPool().query<RowDataPacket[]>(latest+" WHERE q.review_status='approved' LIMIT 5001");if(rows.length>5000)return reply({message:"Bank exceeds supported size"},422);return reply({paper:generatePaper(rows.map(r=>decode(r.question_json)),b.settings)});}catch(e){const m=e instanceof Error?e.message:"";return reply({message:m.startsWith("Insufficient approved questions: ")||m==="Invalid assessment settings"||m==="Duplicate approved question"?m:"Unable to generate paper"},422);}}

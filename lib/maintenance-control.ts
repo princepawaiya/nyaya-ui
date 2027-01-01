@@ -11,7 +11,7 @@ type State={version:1;mode:MaintenanceMode;operatorSha256:string};
 type Lease={root:string;file:string;active:boolean};
 const shared=globalThis as typeof globalThis & {__samanjasyaMaintenanceLeaseV1?:AsyncLocalStorage<Lease>};
 const context=shared.__samanjasyaMaintenanceLeaseV1??=new AsyncLocalStorage<Lease>();
-export const releaseKind="bridge";
+export const releaseKind="candidate";
 
 // Cannot be disabled by a production feature flag; isolated test override is intentionally narrow.
 export function maintenanceRoot():string|null{

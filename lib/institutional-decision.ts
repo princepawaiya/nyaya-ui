@@ -1,5 +1,6 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
+import {v4InstitutionalGuardsRequired} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {structuredDecision} from "./institutional-options";
@@ -20,6 +21,7 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
   await c.beginTransaction();
   const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);
   const app=apps[0];if(!app)throw Error("Unavailable");
+  if(v4InstitutionalGuardsRequired())await (await import("./application-corrections")).guardCorrectionProgress(c,String(app.id));
   const [assignments]=await c.execute<RowDataPacket[]>("SELECT authority_reference FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[app.id,actor]);
   const authority=assignments[0]?.authority_reference??quorum;
   const [prior]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
@@ -28,6 +30,7 @@ export async function recordInstitutionalDecision(session:VerifiedSession,refere
   if(attempts.length)throw Error("Official assessment workflow locked");
   let panel:string|null=null,number:string|null=null,start:string|null=null,end:string|null=null;
   if(outcome==="approved"){
+   if(v4InstitutionalGuardsRequired())await (await import("./invitation-handover")).guardInvitationHandover(c,session,String(app.id),{kind:"decision",panel:input.panel});
    const [e]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_eligibility_reviews WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
    const [a]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_assessment_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);
    const [t]=await c.execute<RowDataPacket[]>("SELECT outcome FROM application_training_records WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);

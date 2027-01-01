@@ -1,0 +1,13 @@
+.git
+**/.env
+**/.env.*
+**/node_modules
+**/.next
+**/.ci-*
+**/.assessment-worker
+**/*.sql.gz
+**/*.tar.gz
+**/*.pem
+**/*.key
+**/private-storage
+**/accounts.json

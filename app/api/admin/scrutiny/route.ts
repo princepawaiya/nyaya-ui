@@ -1,4 +1,5 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "../../../../lib/admin-session";
 import {mysqlAdminSessionStore} from "../../../../lib/mysql-admin-session";
@@ -7,7 +8,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 async function maintenanceOriginalPOST(req:NextRequest){
  const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin")))return reply(403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="scrutiny_officer"))return reply(403);
  const reader=req.body?.getReader();if(!reader)return reply(400);

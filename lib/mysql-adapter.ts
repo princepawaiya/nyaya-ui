@@ -1,4 +1,5 @@
 import type { Database } from "./application-persistence";
+import {allocateDisplayReference} from "./application-display-reference";
 
 export interface MysqlConnection {
  beginTransaction(): Promise<void>;
@@ -17,8 +18,24 @@ export function mysqlDatabase(pool:MysqlPool):Database {
    const connection=await pool.getConnection();
    try {
     await connection.query("SET time_zone = '+00:00'");
+    await connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
     await connection.beginTransaction();
     const result=await work({
+     async nextDisplayReference(applicationId,fullName) {
+      const [tables]=await connection.query(
+       "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('application_name_sequences','application_display_references','invitation_display_references','global_display_reference_registry')"
+      ) as [Array<{n:number|string}>,unknown];
+
+      const count=Number(tables[0]?.n);
+
+      if(count===0)return null;
+      if(count!==4)throw Error("Incomplete display reference migration");
+
+      return allocateDisplayReference(
+       connection,applicationId,fullName
+      );
+     },
+
      async nextReferenceSerial(year) {
       // Keep old numbering until the migration is installed; once installed, errors fail closed.
       const [tables]=await connection.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='application_reference_sequences'") as [Array<{n:number|string}>,unknown];

@@ -1,4 +1,8 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {validApplicationReference,displayTablesAvailable} from "../../../../lib/application-reference-lookup";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
+import {correctionEnabled} from "../../../../lib/correction-policy";
+import {publicCorrectionJourney} from "../../../../lib/application-corrections";
 import {NextResponse} from "next/server";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {getPool} from "../../../../lib/mysql-pool";
@@ -9,7 +13,7 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"
 async function maintenanceOriginalGET(){return reply({available:enabled()});}
 async function maintenanceOriginalPOST(req:Request){
  if(!enabled())return reply({ok:false},503);
- if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
+ if(!institutionalWriteOrigin(req.headers.get("origin"))||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
  try{
  const c=await getPool().getConnection();
  try{
@@ -25,13 +29,38 @@ async function maintenanceOriginalPOST(req:Request){
  const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
  const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
- if(typeof b?.reference!=="string"||typeof b.code!=="string"||!/^SAM-[0-9]{4}-(?:[0-9a-f-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/i.test(b.reference.trim())||!/^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(b.code.trim()))return reply({ok:false},400);
- const [rows]=await getPool().execute<RowDataPacket[]>("SELECT t.access_hash,a.id AS application_id FROM applicant_tracking t JOIN applications a ON a.id=t.application_id WHERE a.reference=?",[b.reference.trim().toUpperCase()]);
+ if(typeof b?.reference!=="string"||typeof b.code!=="string"||!validApplicationReference(b.reference)||!/^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(b.code.trim()))return reply({ok:false},400);
+ const reference=b.reference.trim().toUpperCase();
+
+ const [direct]=await getPool().execute<RowDataPacket[]>(
+  "SELECT t.access_hash,a.id AS application_id,a.reference AS internal_reference FROM applicant_tracking t JOIN applications a ON a.id=t.application_id WHERE a.reference=?",
+  [reference]
+ );
+
+ const candidates=new Map<string,RowDataPacket>();
+
+ for(const row of direct)
+  candidates.set(String(row.application_id),row);
+
+ if(await displayTablesAvailable()){
+
+  const [aliases]=await getPool().execute<RowDataPacket[]>(
+   "SELECT t.access_hash,a.id AS application_id,a.reference AS internal_reference FROM application_display_references d JOIN applications a ON a.id=d.application_id JOIN applicant_tracking t ON t.application_id=a.id WHERE d.display_reference=?",
+   [reference]
+  );
+
+  for(const row of aliases)
+   candidates.set(String(row.application_id),row);
+ }
+
+ const rows=candidates.size===1
+  ?[...candidates.values()]
+  :[];
  const stored=String(rows[0]?.access_hash??"0".repeat(64)),actual=createHash("sha256").update(b.code.trim()).digest("hex");
  if(!/^[a-f0-9]{64}$/.test(stored)||!timingSafeEqual(Buffer.from(stored),Buffer.from(actual))||!rows.length)return reply({ok:false},404);
  // Only coarse progress indicators, and only when the institution enables their release.
  // Never expose internal notes, scores, officer identities or unreleased outcomes.
- if(process.env.SAMANJASYA_PROGRESS_UPDATES_ENABLED!=="true")return reply({ok:true,status:"Application received — contact the institution for further updates."});
+ if(process.env.SAMANJASYA_PROGRESS_UPDATES_ENABLED!=="true")return reply({ok:true,internalReference:String(rows[0].internal_reference),status:"Application received — contact the institution for further updates."});
  const id=rows[0].application_id;
  const [observations]=await getPool().execute<RowDataPacket[]>("SELECT message,recorded_at FROM applicant_observations WHERE application_id=? ORDER BY id DESC LIMIT 100",[id]);
  const [documents]=await getPool().execute<RowDataPacket[]>("SELECT category FROM application_documents WHERE application_id=?",[id]);
@@ -55,7 +84,10 @@ async function maintenanceOriginalPOST(req:Request){
  const assessmentEnabled=process.env.SAMANJASYA_OFFICIAL_ASSESSMENT_ENABLED==="true"&&process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED==="true";
  let examination: {state:string;attemptNumber:number}|undefined;
  if(assessmentEnabled&&!awaiting){const [attempts]=await getPool().execute<RowDataPacket[]>("SELECT state,attempt_number FROM official_assessment_attempts WHERE application_id=? ORDER BY attempt_number DESC LIMIT 1",[id]);const a=attempts[0];if(a&&["authorized","started","submitted","expired","revoked"].includes(a.state))examination={state:String(a.state),attemptNumber:Number(a.attempt_number)};}
- return reply({ok:true,status,examination,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
+ let correction:Awaited<ReturnType<typeof publicCorrectionJourney>>;
+ if(correctionEnabled()){const c=await getPool().getConnection();try{await c.beginTransaction();const [verified]=await c.execute<RowDataPacket[]>("SELECT a.id FROM applications a JOIN applicant_tracking t ON t.application_id=a.id WHERE a.id=? AND t.access_hash=? FOR UPDATE",[id,actual]);if(!verified.length){await c.rollback();return reply({ok:false},404);}correction=await publicCorrectionJourney(c,String(id));await c.commit();}catch(e){await c.rollback();throw e;}finally{c.release();}}
+ if(correction?.active){status=correction.active.state==="open"?"Correction requested":"Corrected application received — awaiting scrutiny";examination=undefined;}
+ return reply({ok:true,internalReference:String(rows[0].internal_reference),status,correction,examination,observations,documents:documents.map(d=>String(d.category)),certificateAvailable,canUpload:correctionEnabled()?correction?.active?.state==="open":!awaiting&&(p?.scrutiny==="clarification_required"||p?.eligibility==="clarification_required")&&(!p.eligibility||["pending","clarification_required"].includes(p.eligibility))&&!p.assessment&&!p.training&&Number(p.decision_recorded)===0});
  }catch{return reply({ok:false},503);}
 }
 

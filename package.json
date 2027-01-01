@@ -12,7 +12,8 @@
     "assessment:expire": "node .assessment-worker/scripts/score-expired-assessments.js",
     "assessment:build": "tsc scripts/score-expired-assessments.ts --outDir .assessment-worker --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict",
     "test:security": "node scripts/audit-dependencies.mjs",
-    "test:cron": "node scripts/test-assessment-cron.mjs"
+    "test:cron": "node scripts/test-assessment-cron.mjs",
+    "communications:synthetic": "tsc scripts/dispatch-synthetic-communications.ts --outDir .ci-mail-worker --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .ci-mail-worker/scripts/dispatch-synthetic-communications.js"
   },
   "dependencies": {
     "framer-motion": "^12.38.0",

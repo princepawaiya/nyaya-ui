@@ -1,4 +1,6 @@
 import {maintenanceRoute} from "../../../../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "@/lib/invitation-isolation";
+import {assertNativeDocumentCurrent} from "@/lib/effective-documents";
 import {NextRequest,NextResponse} from "next/server";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
@@ -8,7 +10,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const reply=(status:number)=>NextResponse.json({ok:status===201},{status,headers:{"Cache-Control":"no-store"}});
 async function maintenanceOriginalPOST(req:NextRequest,{params}:{params:Promise<{reference:string;documentId:string}>}){
- if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_DOCUMENT_DOWNLOAD_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply(403);
+ if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true"||process.env.SAMANJASYA_DOCUMENT_DOWNLOAD_ENABLED!=="true"||process.env.SAMANJASYA_REVIEW_RECORDING_ENABLED!=="true"||!institutionalWriteOrigin(req.headers.get("origin")))return reply(403);
  const session=await verifyAdminSession(mysqlAdminSessionStore,req.cookies.get(adminCookieName)?.value).catch(()=>null);
  if(!session||!session.roles.some(r=>r==="registrar"||r==="scrutiny_officer"))return reply(403);
  const {reference,documentId}=await params;
@@ -24,6 +26,7 @@ async function maintenanceOriginalPOST(req:NextRequest,{params}:{params:Promise<
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id FROM applications WHERE reference=? FOR UPDATE",[reference]);
  const app=apps[0];if(!app){await c.rollback();return reply(404);}
  if(!session.roles.includes("registrar")){const [a]=await c.execute<RowDataPacket[]>("SELECT account_id FROM institutional_authorities WHERE application_id=? AND account_id=? AND active=1 FOR UPDATE",[app.id,session.userId]);if(!a.length){await c.rollback();return reply(404);}}
+ try{await assertNativeDocumentCurrent(c,String(app.id),documentId);}catch{await c.rollback();return reply(409);}
  const [d]=await c.execute<RowDataPacket[]>("SELECT id FROM application_documents WHERE id=? AND application_id=? AND review_status='scanned_clean' FOR UPDATE",[documentId,app.id]);if(!d.length){await c.rollback();return reply(404);}
  const [attempts]=await c.execute<RowDataPacket[]>("SELECT id FROM official_assessment_attempts WHERE application_id=? LIMIT 1",[app.id]);if(attempts.length){await c.rollback();return reply(409);}
  const [final]=await c.execute<RowDataPacket[]>("SELECT outcome FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);if(final.length&&final[0].outcome!=="deferred"){await c.rollback();return reply(409);}

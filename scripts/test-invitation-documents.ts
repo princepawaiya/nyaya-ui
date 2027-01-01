@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {Module} from "node:module";
+import type {VerifiedSession,Role} from "../lib/admin-authorization";
+import type {RowDataPacket} from "mysql2";
+import {validateInvitationDocument,documentChecklist,MAX_INVITATION_DOCUMENT} from "../lib/invitation-document-policy";
+const loader=Module as unknown as {_load:(name:string,...args:unknown[])=>unknown};
+const original=loader._load;
+loader._load=function(name:string,...args:unknown[]){return name==="server-only"?{}:original.call(this,name,...args);};
+async function main(){
+ Object.assign(process.env,{DB_HOST:"127.0.0.1",DB_PORT:"33078",DB_USER:"sam_ci",DB_PASSWORD:"synthetic-only",DB_NAME:"sam_ci_invitation",SAMANJASYA_INVITATION_KEY:Buffer.alloc(32,7).toString("hex"),SAMANJASYA_INVITATIONS_ENABLED:"true"});
+ // Run after Batch 1 test in the same isolated ephemeral DB. Require sentinel schema.
+ const {getPool}=await import("../lib/mysql-pool");
+ const {saveInvitationDraft}=await import("../lib/invitation-drafts");
+ const {listDocumentDrafts,listScrutinyOfficers,documentWorkspace,assignDocumentOfficer,uploadInvitationDocument,downloadInvitationDocument,verifyInvitationDocument}=await import("../lib/invitation-documents");
+ const pool=getPool();
+ try{
+  const [before]=await pool.query<RowDataPacket[]>("SELECT * FROM applications ORDER BY id");
+  assert.equal(before.length,1);assert.equal(before[0].reference,"SYNTHETIC-SENTINEL");
+  const stmts=(await readFile("db/024_invitation_documents_mariadb.sql","utf8")).replace(/^--.*$/gm,"").split(";").map(x=>x.trim()).filter(Boolean);
+  for(let i=0;i<2;i++)for(const sql of stmts)await pool.query(sql);
+  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts VALUES(?,1,?)",[userId,"Synthetic "+role]);await pool.execute("INSERT INTO admin_roles VALUES(?,?)",[userId,role]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
+  const admin=await session("super_admin"),registrar=await session("registrar"),officer=await session("scrutiny_officer"),outsider=await session("scrutiny_officer"),committee=await session("committee_member");
+  const profile={firstName:"Synthetic",lastName:"Document",email:"doc@example.invalid",phone:"+919876543210",barStatus:"Enrolled"};
+  const {id}=await saveInvitationDraft(admin,undefined,undefined,profile),other=await saveInvitationDraft(admin,undefined,undefined,profile);
+  const pdf=Buffer.from("%PDF-1.4\nSYNTHETIC-DOCUMENT-NOT-REAL\n%%EOF");
+  const clean=async()=>"clean" as const,infected=async()=>"infected" as const,unavailable=async()=>"unavailable" as const;
+  assert.equal(validateInvitationDocument("cv",pdf),"application/pdf");
+  for(const [cat,bytes] of [["photograph",pdf],["unknown",pdf],["cv",Buffer.from("bad")],["cv",Buffer.alloc(MAX_INVITATION_DOCUMENT+1)]] as const)assert.throws(()=>validateInvitationDocument(cat,bytes));
+  assert.ok(documentChecklist(profile,[]).some(x=>x.category==="barRegistration"&&x.status==="missing"));
+  await assert.rejects(listDocumentDrafts(committee));
+  await assert.rejects(listDocumentDrafts({...admin,mfaVerified:false}));
+  await assert.rejects(documentWorkspace(officer,id));
+  await assert.rejects(assignDocumentOfficer(admin,id,officer.userId));
+  await assert.rejects(assignDocumentOfficer(registrar,id,committee.userId));
+  assert.ok((await listScrutinyOfficers(registrar)).some(x=>x.id===officer.userId));
+  await assignDocumentOfficer(registrar,id,officer.userId);
+  assert.deepEqual(await listDocumentDrafts(officer),[{id,applicantName:"Synthetic Document",displayReference:null}]);
+  await assert.rejects(documentWorkspace(outsider,id));
+  await assert.rejects(uploadInvitationDocument(officer,id,"cv",pdf,clean));
+  await assert.rejects(uploadInvitationDocument(admin,id,"cv",pdf,infected),/Infected/);
+  await assert.rejects(uploadInvitationDocument(admin,id,"cv",pdf,unavailable),/Scanner unavailable/);
+  // Real scanner disabled in synthetic CI must fail closed, not bypass scanning.
+  process.env.SAMANJASYA_CLAMAV_ENABLED="false";
+  await assert.rejects(uploadInvitationDocument(admin,id,"cv",pdf),/Scanner unavailable/);
+  assert.deepEqual((await documentWorkspace(admin,id)).current,[]);
+  const first=await uploadInvitationDocument(admin,id,"cv",pdf,clean);
+  assert.equal(first.version,1);
+  assert.equal((await documentWorkspace(admin,id)).current[0].outcome,null);
+  await assert.rejects(downloadInvitationDocument(outsider,id,first.id));
+  await assert.rejects(downloadInvitationDocument(admin,other.id,first.id));
+  await assert.rejects(verifyInvitationDocument(registrar,id,first.id,"verified","Synthetic review"));
+  await assert.rejects(verifyInvitationDocument(officer,id,first.id,"verified","Synthetic review"),/Review download required/);
+  assert.deepEqual((await downloadInvitationDocument(officer,id,first.id)).bytes,pdf);
+  await assert.rejects(verifyInvitationDocument(officer,id,first.id,"verified",""));
+  await verifyInvitationDocument(officer,id,first.id,"clarification_required","Synthetic correction required");
+  await verifyInvitationDocument(officer,id,first.id,"verified","Synthetic review");
+  let workspace=await documentWorkspace(officer,id);
+  assert.equal(workspace.current[0].outcome,"verified");assert.equal(workspace.current[0].verifiedBy,"Synthetic scrutiny_officer");assert.equal(workspace.verificationHistory.length,2);
+  const second=await uploadInvitationDocument(admin,id,"cv",Buffer.concat([pdf,Buffer.from("VERSION2")]),clean);
+  workspace=await documentWorkspace(admin,id);assert.equal(workspace.current[0].id,second.id);assert.equal(workspace.current[0].outcome,null);assert.equal(workspace.versions.length,2);
+  await assert.rejects(verifyInvitationDocument(officer,id,first.id,"verified","Synthetic review"));
+  await assignDocumentOfficer(registrar,id,outsider.userId);
+  await assert.rejects(documentWorkspace(officer,id));assert.deepEqual(await listDocumentDrafts(officer),[]);
+  assert.deepEqual(await listDocumentDrafts(outsider),[{id,applicantName:"Synthetic Document",displayReference:null}]);
+  await uploadInvitationDocument(admin,id,"cv",pdf,clean);
+  await assert.rejects(uploadInvitationDocument(admin,id,"cv",pdf,clean),/Version limit/);
+  const [rows]=await pool.execute<RowDataPacket[]>("SELECT encrypted_bytes FROM invitation_documents WHERE id=?",[first.id]);assert.equal(Buffer.from(rows[0].encrypted_bytes).includes(pdf),false);
+  const bad=Buffer.from(rows[0].encrypted_bytes);bad[bad.length-1]^=1;
+  await pool.execute("UPDATE invitation_documents SET encrypted_bytes=? WHERE id=?",[bad,first.id]);await assert.rejects(downloadInvitationDocument(admin,id,first.id));
+  await pool.execute("UPDATE invitation_documents SET encrypted_bytes=? WHERE id=?",[rows[0].encrypted_bytes,first.id]);
+  const [after]=await pool.query<RowDataPacket[]>("SELECT * FROM applications ORDER BY id");assert.deepEqual(after,before);
+  console.log("PASS: isolated document intake, scanner fail-closed, encrypted bytes, format/size limits, version retention, assigned officer scope, audit stamps, reassignments, integrity and unchanged application sentinel.");
+ }finally{await pool.end();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -38,5 +38,8 @@ export async function sendApplication(values:Record<string,unknown>,policies:Pol
  const response=await fetch("/api/applications/submit",{method:"POST",headers:{"x-request-id":requestId,"x-document-count":String(count)},body,cache:"no-store"});
  const result=await response.json();
  if(!response.ok||result.ok!==true||typeof result.reference!=="string"||typeof result.trackingCode!=="string"||result.documentCount!==count) throw new Error("Application not confirmed. Please retain your request reference and contact the institution before retrying.");
- return {reference:result.reference as string,acceptedAt:result.acceptedAt as string,trackingCode:result.trackingCode as string,documentCount:result.documentCount as number};
+ return {reference:result.reference as string,acceptedAt:result.acceptedAt as string,trackingCode:result.trackingCode as string,documentCount:result.documentCount as number,
+ displayReference:typeof result.displayReference==="string"
+ &&result.displayReference.length<=140
+ ?result.displayReference:undefined};
 }

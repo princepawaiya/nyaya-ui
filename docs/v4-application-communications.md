@@ -1,0 +1,11 @@
+# V4.0 Batch 5 — application-linked communication register
+
+Staging candidate only. No SMTP, production secrets, live recipients, production database connection or actual email transmission. The feature requires the exact disposable V4 CI database and explicit invitation and communication enablement. Recovery also requires applicant tracking enabled. The proposed sender is contact@samanjasya.com.
+
+Existing authorized identity checks, reset, application and certificate transactions remain in place. An additive transactional outbox records each reset, issued certificate and replacement certificate against the existing application reference. Certificate previews and duplicate issuance do not generate notices. Registrar MFA is required for explicit simulated delivery; super-admin MFA can read the masked register. Event history records actor and timestamp. Non-synthetic or non-consenting recipients are suppressed. Certificate attachment references and SHA-256 are checked against the currently valid existing PDF before a simulation. No external transport is implemented.
+
+Instead of emailing a reusable access code, a privately redeemable, high-entropy single-use link expires 15 minutes after issuance. Only a token hash and authenticated encrypted code are stored; a subsequent reset invalidates the prior grant. The link is not shown in the administration register; the URL fragment is removed before redemption. Successful redemption erases encrypted link and credential. No plaintext codes are recorded in communication history. The synthetic rate limit is global.
+
+Migration 027 is additive and applied only to the disposable CI database. CI tests authorization, transactional rollback, token scope and replay, suppression, certificate integrity and preservation of the legacy sentinel. Feature-disabled route smoke tests and existing browser regression tests remain in CI.
+
+Production activation is outside this batch. Before release: implement approved authenticated SMTP transport and retries, verify sender identity and consent/recipient policies, provide secure expired-secret cleanup and independent security assessment, rehearse rollback, and complete actual email delivery and attachment acceptance using authorized test accounts. No historical messages are fabricated. The applicant-facing journey and correction workflow are a subsequent batch.

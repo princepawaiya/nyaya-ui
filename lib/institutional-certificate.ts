@@ -2,6 +2,8 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {empanelmentNumber} from "./empanelment-number";
 import {renderEmpanelmentCertificate} from "./certificate-layout";
+import {communicationEnabled} from "./communication-isolation";
+import {v4InstitutionalGuardsRequired} from "./invitation-isolation";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
 import {validateSignatories} from "./institutional-options";
@@ -18,10 +20,12 @@ export async function certificateAction(session:VerifiedSession,reference:string
  try{
  await c.beginTransaction();
  const [apps]=await c.execute<RowDataPacket[]>("SELECT id,applicant_data FROM applications WHERE reference=? FOR UPDATE",[reference]);const app=apps[0];if(!app)throw Error("Unavailable");
+  if(v4InstitutionalGuardsRequired())await (await import("./application-corrections")).guardCorrectionProgress(c,String(app.id));
  const [decisions]=await c.execute<RowDataPacket[]>("SELECT id,officer_id,outcome,panel,panel_number,authority_reference,DATE_FORMAT(starts_on,'%Y-%m-%d') AS start_date,DATE_FORMAT(ends_on,'%Y-%m-%d') AS end_date FROM institutional_decisions WHERE application_id=? ORDER BY id DESC LIMIT 1",[app.id]);const d=decisions[0];
  if(!d||d.outcome!=="approved")throw Error("Approved decision required");
  const [certs]=await c.execute<RowDataPacket[]>("SELECT certificate_number,revoked_at FROM institutional_certificates WHERE application_id=?",[app.id]);
  if(input.action==="issue"||input.action==="preview"||input.action==="reissue"){
+ if(v4InstitutionalGuardsRequired())await (await import("./invitation-handover")).guardInvitationHandover(c,session,String(app.id),{kind:"certificate"});
  const previous=certs[0],reissue=input.action==="reissue";
  if(input.action==="issue"&&previous||input.action==="preview"&&previous&&!previous.revoked_at||reissue&&(!previous||!previous.revoked_at))throw Error("Invalid certificate state");
  const reason=input.reason;
@@ -41,6 +45,7 @@ export async function certificateAction(session:VerifiedSession,reference:string
  await c.execute("DELETE FROM institutional_certificates WHERE application_id=? AND certificate_number=? AND revoked_at IS NOT NULL",[app.id,previous.certificate_number]);
  }
  await c.execute("INSERT INTO institutional_certificates(application_id,decision_id,issuer_id,certificate_number,pdf,signatories) VALUES(?,?,?,?,?,?)",[app.id,d.id,actor,id,pdf,JSON.stringify(signatories)]);
+ if(communicationEnabled())await (await import("./application-communications")).enqueueCertificateNotice(c,String(app.id),actor,id,pdf,reissue);
  }else{
  const reason=input.reason;if(typeof reason!=="string"||!reason.trim()||reason.length>1000||!certs.length||certs[0].revoked_at)throw Error("Invalid revocation");
  await c.execute("UPDATE institutional_certificates SET revoked_at=UTC_TIMESTAMP(3),revocation_reason=? WHERE application_id=?",[reason.trim(),app.id]);

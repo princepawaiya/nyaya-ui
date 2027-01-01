@@ -2,12 +2,13 @@ import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import { NextResponse } from "next/server";
 import { authenticateAdmin } from "../../../../lib/admin-login";
 import { adminCookieName,adminCookieOptions } from "../../../../lib/admin-session";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
 async function maintenanceOriginalPOST(request:Request){
  const fail=()=>NextResponse.json({ok:false,message:"Login unavailable or credentials invalid."},{status:401,headers});
  if(process.env.SAMANJASYA_ADMIN_LOGIN_ENABLED!=="true")return fail();
- if(request.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return fail();
+ if(!institutionalWriteOrigin(request.headers.get("origin")))return fail();
  if(!request.headers.get("content-type")?.startsWith("application/json"))return fail();
  try{
   const reader=request.body?.getReader();if(!reader)return fail();

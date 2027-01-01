@@ -1,9 +1,10 @@
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
+import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
 import {NextResponse} from "next/server";
 export const runtime="nodejs";
 async function maintenanceOriginalPOST(req:Request){
  const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
- if(req.headers.get("origin")!=="https://samanjasya-odr-empanelment.samanjasya.com")return reply({success:false},403);
+ if(!institutionalWriteOrigin(req.headers.get("origin")))return reply({success:false},403);
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({success:false},415);
  try{
  const reader=req.body?.getReader();if(!reader)return reply({success:false},400);

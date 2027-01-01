@@ -146,7 +146,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
-  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string;trackingCode:string;documentCount:number}|null>(null);
+  const [receipt, setReceipt] = useState<{reference:string;acceptedAt:string;trackingCode:string;documentCount:number;displayReference?:string}|null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [revisionRequest,setRevisionRequest]=useState("");
   useEffect(() => { let active=true; fetch("/api/applications/submit",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(r=>{if(active)setSubmissionOpen(r?.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
@@ -158,12 +158,17 @@ export default function SamanjasyaEmpanelmentUI() {
   const [draftPrivacyAcknowledged, setDraftPrivacyAcknowledged] = useState(false);
   const [draftService, setDraftService] = useState(false);
   const [statusResult, setStatusResult] = useState("");
-  const [revision,setRevision]=useState<{reference:string;code:string;documents:string[]}|null>(null);
-  const [statusDetails,setStatusDetails]=useState<{observations?:{message:string;recorded_at:string}[];documents?:string[];certificateAvailable?:boolean;canUpload?:boolean;examination?:{state:string;attemptNumber:number}}|null>(null);
+  const [revision,setRevision]=useState<{reference:string;code:string;documents:string[];correction?:{scope:{fields:string[];documents:string[]};message:string}}|null>(null);
+  const [statusDetails,setStatusDetails]=useState<{correction?:{active:{state:string;scope:{fields:string[];documents:string[]};message:string}|null;events:{event:string;message:string;recordedAt:string}[]};observations?:{message:string;recorded_at:string}[];documents?:string[];certificateAvailable?:boolean;canUpload?:boolean;examination?:{state:string;attemptNumber:number}}|null>(null);
   const [trackingReference,setTrackingReference]=useState("");
   const [trackingAvailable,setTrackingAvailable]=useState(false);
   useEffect(()=>{fetch("/api/applicant/status",{cache:"no-store"}).then(r=>r.json()).then(r=>setTrackingAvailable(r.available===true)).catch(()=>{});},[]);
-  async function trackApplication(){if(draftBusy)return;setDraftBusy(true);setStatusResult("");setStatusDetails(null);setDraftMessage("");try{const r=await fetch("/api/applicant/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference,code:accessCode}),cache:"no-store"});const v=await r.json();if(!r.ok||v.ok!==true)throw Error("Application unavailable. Check your reference and private tracking code.");setStatusResult(v.status);setStatusDetails(v);}catch(e){setDraftMessage(e instanceof Error?e.message:"Tracking unavailable.");}finally{setDraftBusy(false);}}
+  async function trackApplication(){if(draftBusy)return;setDraftBusy(true);setStatusResult("");setStatusDetails(null);setDraftMessage("");try{const r=await fetch("/api/applicant/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference,code:accessCode}),cache:"no-store"});const v=await r.json();if(!r.ok||v.ok!==true)throw Error("Application unavailable. Check your reference and private tracking code.");if(typeof v.internalReference!=="string"||
+ !/^SAM-[0-9]{4}-(?:[0-9A-F-]{36}|[A-Z0-9]{1,24}-[0-9]{3,12})$/.test(v.internalReference))
+ throw Error("Application reference unavailable.");
+ setTrackingReference(v.internalReference);
+ setStatusResult(v.status);
+ setStatusDetails(v);}catch(e){setDraftMessage(e instanceof Error?e.message:"Tracking unavailable.");}finally{setDraftBusy(false);}}
   useEffect(() => { let active=true; fetch("/api/applicant/draft",{cache:"no-store"}).then(r=>r.json()).then(r=>{if(active)setDraftService(r.available===true);}).catch(()=>{});return()=>{active=false;}; },[]);
   async function draftRequest(action:string,token:string,data?:Record<string,unknown>){
     const response=await fetch("/api/applicant/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,data,privacyAcknowledged:draftPrivacyAcknowledged,privacySha256:policies?.privacy.sha256}),cache:"no-store"});
@@ -220,6 +225,7 @@ export default function SamanjasyaEmpanelmentUI() {
   const accepted=missingSubmissionFields.length===0;
 
   const handleChange = (name: string, value: any) => {
+    if(revision?.correction&&!revision.correction.scope.fields.includes(name)&&!revision.correction.scope.documents.includes(name)&&!["declarationName","declarationDate","declarationTruth","declarationDiscretion","rulesAccepted","declarationConsent"].includes(name))return;
     setFormData((prev: any) => ({
       ...prev,
       [name]: value,
@@ -237,7 +243,7 @@ export default function SamanjasyaEmpanelmentUI() {
     if(revision)setRevisionRequest(requestId);
     try {
       const values={...formData};
-      if(!otherIndustry)delete values.otherIndustry;
+      if(!otherIndustry&&(!revision?.correction||revision.correction.scope.fields.includes("otherIndustry")))delete values.otherIndustry;
       const result=revision?await (async()=>{const {body}=await buildApplicationBody(values,policies);const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":revision.reference,"x-application-code":revision.code,"x-request-id":requestId},body});const j=await r.json();if(r.status===400&&Array.isArray(j.errors))return {validationErrors:j.errors};if(!r.ok||!j.ok||j.reference!==revision.reference)throw Error();return j;})():await sendApplication(values,policies,requestId);
       if(result.validationErrors){setSubmitMessage(result.validationErrors.join("; "));return;}
       setRevision(null);
@@ -259,8 +265,12 @@ export default function SamanjasyaEmpanelmentUI() {
         <section className="sam-pane sam-inset max-w-2xl mx-auto p-8 my-12 bg-white border rounded-2xl text-center">
           <CheckCircle2 className="mx-auto mb-4 text-[#0F1E3D]" size={48} />
           <h1 className="text-2xl font-bold">{receipt?"Application received":"Demo application completed"}</h1>
-          <p className="mt-4">{receipt?`Application reference: ${receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
-          {receipt&&<button type="button" className="cursor-pointer underline mt-3" onClick={()=>{setTrackingReference(receipt.reference);setAccessCode(receipt.trackingCode);setStatusResult("");setStatusDetails(null);setScreen("status");}}>View Application Status</button>}{receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
+          <p className="mt-4">{receipt?`Application reference: ${receipt.displayReference||receipt.reference}. Receipt does not constitute empanelment.`:"Your declarations have been checked in this browser only. No application or document has been submitted or recorded."}</p>
+          {receipt?.displayReference&&
+        <p className="mt-2 text-sm">
+          Internal tracking reference: {receipt.reference}
+        </p>}
+        {receipt&&<button type="button" className="cursor-pointer underline mt-3" onClick={()=>{setTrackingReference(receipt.reference);setAccessCode(receipt.trackingCode);setStatusResult("");setStatusDetails(null);setScreen("status");}}>View Application Status</button>}{receipt&&<p className="mt-3 font-semibold">Documents received and security screened: {receipt.documentCount}</p>}{receipt&&<div className="mt-4 text-left"><p className="font-semibold">Private tracking code</p><input readOnly value={receipt.trackingCode} className="w-full border rounded p-2" aria-label="Private tracking code"/><p className="text-sm">Save this code securely now. It is needed with your application reference to track your application and is not recoverable from this page later.</p></div>}
           <button className="mt-6 px-6 py-3 rounded-xl bg-[#0F1E3D] text-white" onClick={() => { setFormData({industries: []}); setOtherIndustry(false); setReceipt(null); setRevision(null); setDraftToken(""); setDraftPrivacyAcknowledged(false); setScreen("landing"); }}>Return to portal</button>
         </section>
       )}
@@ -533,6 +543,7 @@ export default function SamanjasyaEmpanelmentUI() {
             </p>
           </div>
 
+          {revision?.correction&&<section className="border rounded-xl p-4 mb-5 bg-white"><h3 className="font-bold">Requested corrections only</h3><p className="whitespace-pre-wrap">{revision.correction.message}</p><p>Fields: {revision.correction.scope.fields.join(", ")||"None"}</p><p>Documents: {revision.correction.scope.documents.join(", ")||"None"}</p><p className="text-sm">Other fields are protected. Review the declarations again. Original uploads are retained.</p></section>}
           <div className="sam-application-layout">
           <aside className="sam-steps sam-pane" id="application-navigation" aria-label="Application sections">
             <div className="sam-step-summary">
@@ -783,7 +794,7 @@ export default function SamanjasyaEmpanelmentUI() {
                       type="checkbox"
                       className="accent-[#0F1E3D]"
                       checked={otherIndustry}
-                      onChange={(e) => setOtherIndustry(e.target.checked)}
+                      disabled={!!revision?.correction&&!revision.correction.scope.fields.includes("otherIndustry")} onChange={(e) => setOtherIndustry(e.target.checked)}
                     />
                     <span>Other (Specify)</span>
                   </label>
@@ -830,12 +841,12 @@ export default function SamanjasyaEmpanelmentUI() {
                   key={doc.key}
                   className="border border-dashed p-6 text-center rounded-xl bg-[#fffafa]"
                 >
-                  <p className="font-medium">{doc.label}</p>{revision?.documents.includes(doc.key)&&<p className="text-green-700 text-sm">Previously received — retained</p>}
+                  <p className="font-medium">{doc.label}</p>{revision?.documents.includes(doc.key)&&<p className="text-green-700 text-sm">{revision.correction?.scope.documents.includes(doc.key)?"Previously received — upload requested replacement; original retained":"Previously received — retained"}</p>}
 
                   <input
                     type="file"
                     aria-label={doc.label}
-                    disabled={revision?.documents.includes(doc.key)}
+                    disabled={revision?.correction?!revision.correction.scope.documents.includes(doc.key):revision?.documents.includes(doc.key)}
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                     className="mt-3 block w-full text-sm"
                     onChange={(e) => {
@@ -984,7 +995,7 @@ export default function SamanjasyaEmpanelmentUI() {
         {screen==="status"&&<input value={trackingReference} onChange={e=>{setTrackingReference(e.target.value);setStatusResult("");setStatusDetails(null);}} placeholder="Application reference" className="w-full mt-3 p-3 border rounded" aria-label="Application reference"/>}
         <div className="flex gap-3 mt-4"><button disabled={draftBusy||!accessCode.trim()||(screen==="status"&&!trackingReference.trim())} onClick={screen==="status"?trackApplication:resumeDraft} className="bg-[#0F1E3D] text-white rounded-xl px-5 py-3 disabled:opacity-50">Continue</button><button onClick={()=>{setAccessCode("");setStatusDetails(null);setStatusResult("");setScreen("landing");}} className="border rounded-xl px-5 py-3">Back</button></div>
         {screen==="status"&&<ApplicantRecovery key={trackingReference+":"+(statusResult?"authenticated":"anonymous")} reference={trackingReference} accessCode={accessCode} authenticated={!!statusResult&&!!statusDetails} onRecovered={code=>{setAccessCode(code);setStatusResult("");setStatusDetails(null);setDraftMessage("Replacement code entered. Select Continue to view status.");}}/>}{draftMessage&&<p role="status" className="mt-4">{draftMessage}</p>}
-        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4">{statusDetails.examination&&<section className="border rounded-xl p-4 space-y-3"><h3 className="font-bold">Official Empanelment Assessment</h3><p>Attempt {statusDetails.examination.attemptNumber} · {statusDetails.examination.state==="authorized"?"Authorized":statusDetails.examination.state==="started"?"In progress":statusDetails.examination.state==="submitted"?"Submitted":statusDetails.examination.state==="expired"?"Time expired":"Authorization withdrawn"}</p>{["authorized","started"].includes(statusDetails.examination.state)&&<><p className="text-sm">Use your application reference and private access code on the examination page.</p><a className="inline-block bg-[#0F1E3D] text-white rounded-lg px-4 py-3" href="/official-assessment">{statusDetails.examination.state==="started"?"Resume official examination":"Proceed to official examination"}</a></>}</section>}<h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.canUpload&&<button type="button" className="bg-[#0F1E3D] text-white rounded p-3" disabled={draftBusy} onClick={async()=>{setDraftBusy(true);try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":trackingReference.trim(),"x-application-code":accessCode.trim(),"x-revision-action":"load"}});const j=await r.json();if(!r.ok||!j.ok)throw Error();setRevision({reference:trackingReference.trim().toUpperCase(),code:accessCode.trim(),documents:j.documents});setFormData({...j.data,declarationTruth:false,declarationDiscretion:false,rulesAccepted:false,declarationConsent:false,declarationDate:""});setOtherIndustry(Boolean(j.data.otherIndustry));setHasDraft(false);setDraftToken("");setSubmitMessage("");setUncertain(false);setScreen("apply");window.scrollTo(0,0);}catch{setDraftMessage("Correction unavailable. Contact empanelment@samanjasya.com.");}finally{setDraftBusy(false);}}}>Edit & Resubmit Application</button>}{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#0F1E3D] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
+        {statusResult&&<p role="status" className="mt-4 font-semibold">{statusResult}</p>}{screen==="status"&&statusDetails&&<div className="mt-6 space-y-4">{statusDetails.examination&&<section className="border rounded-xl p-4 space-y-3"><h3 className="font-bold">Official Empanelment Assessment</h3><p>Attempt {statusDetails.examination.attemptNumber} · {statusDetails.examination.state==="authorized"?"Authorized":statusDetails.examination.state==="started"?"In progress":statusDetails.examination.state==="submitted"?"Submitted":statusDetails.examination.state==="expired"?"Time expired":"Authorization withdrawn"}</p>{["authorized","started"].includes(statusDetails.examination.state)&&<><p className="text-sm">Use your application reference and private access code on the examination page.</p><a className="inline-block bg-[#0F1E3D] text-white rounded-lg px-4 py-3" href="/official-assessment">{statusDetails.examination.state==="started"?"Resume official examination":"Proceed to official examination"}</a></>}</section>}{statusDetails.correction&&<section className="border rounded-xl p-4 space-y-3"><h3 className="font-bold">Correction journey</h3>{statusDetails.correction.active&&<div className="bg-[#faf7ef] rounded p-3"><strong>{statusDetails.correction.active.state==="open"?"Action required":"Awaiting scrutiny"}</strong><p className="whitespace-pre-wrap">{statusDetails.correction.active.message}</p><p>Requested fields: {statusDetails.correction.active.scope.fields.join(", ")||"None"}</p><p>Requested documents: {statusDetails.correction.active.scope.documents.join(", ")||"None"}</p></div>}{statusDetails.correction.events.map((e,i)=><article key={i} className="border rounded p-3"><p className="capitalize font-semibold">{e.event}</p><p className="whitespace-pre-wrap">{e.message}</p><p className="text-xs">{new Date(e.recordedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>)}</section>}<h3 className="font-bold">Institutional observations</h3>{statusDetails.observations?.length?statusDetails.observations.map((o,i)=><article key={i} className="border rounded p-3"><p className="whitespace-pre-wrap">{o.message}</p><p className="text-xs text-gray-600">{new Date(o.recorded_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p></article>):<p>No observations published.</p>}<h3 className="font-bold">Documents received</h3><p>{statusDetails.documents?.join(", ")||"No documents recorded"}</p>{statusDetails.canUpload&&<button type="button" className="bg-[#0F1E3D] text-white rounded p-3" disabled={draftBusy} onClick={async()=>{setDraftBusy(true);try{const r=await fetch("/api/applicant/revision",{method:"POST",headers:{"x-application-reference":trackingReference.trim(),"x-application-code":accessCode.trim(),"x-revision-action":"load"}});const j=await r.json();if(!r.ok||!j.ok)throw Error();setRevision({reference:trackingReference.trim().toUpperCase(),code:accessCode.trim(),documents:j.documents,correction:j.correction});setFormData({...j.data,declarationTruth:false,declarationDiscretion:false,rulesAccepted:false,declarationConsent:false,declarationDate:""});setOtherIndustry(Boolean(j.data.otherIndustry));setHasDraft(false);setDraftToken("");setSubmitMessage("");setUncertain(false);setScreen("apply");window.scrollTo(0,0);}catch{setDraftMessage("Correction unavailable. Contact empanelment@samanjasya.com.");}finally{setDraftBusy(false);}}}>Edit & Resubmit Application</button>}{statusDetails.certificateAvailable&&<button type="button" className="cursor-pointer bg-[#0F1E3D] text-white rounded p-3" onClick={async()=>{try{const r=await fetch("/api/applicant/certificate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:trackingReference.trim(),code:accessCode.trim()})});if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="empanelment-certificate.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setDraftMessage("Certificate unavailable. Refresh status and try again.");}}}>Download Empanelment Certificate</button>}</div>}
       </section>}
     </div>
   );
