@@ -1,7 +1,7 @@
 name: Empanelment CI
 on:
   push:
-    branches: [samanjasya-odr-empanelment, empanelment-v3.2-staging, empanelment-v4.0-staging]
+    branches: [samanjasya-odr-empanelment, empanelment-v3.2-staging, empanelment-v4.0-staging, empanelment-v4.1-staging]
   pull_request:
     branches: [samanjasya-odr-empanelment]
   workflow_dispatch:
@@ -28,7 +28,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Protected staging lab configuration (no deployment)
-        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging' || github.ref == 'refs/heads/empanelment-v4.1-staging'
         run: |
           docker compose -f staging/v4/compose.yml config --quiet
           bash -n staging/v4/start.sh
@@ -37,6 +37,12 @@ jobs:
       - name: Dependency security inventory
         run: npm run test:security
       - run: npx tsc --noEmit
+      - name: V4.1 synthetic mail foundation tests (no network dispatch)
+        if: github.ref == 'refs/heads/empanelment-v4.1-staging'
+        run: |
+          npx tsc scripts/test-v41-mail.ts --outDir .ci-v41 --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+          node .ci-v41/scripts/test-v41-mail.js
+          rm -rf .ci-v41
       - name: Unit and synthetic submission/security tests
         run: npm run test:unit
       - name: Institutional workflow tests (isolated MariaDB)
@@ -51,7 +57,7 @@ jobs:
           npm run test:integration
           rm -rf .ci-institutional
       - name: V4 invitation acceptance (isolated synthetic MariaDB)
-        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging' || github.ref == 'refs/heads/empanelment-v4.1-staging'
         run: |
           docker run --rm -d --name sam-ci-invitations -e MARIADB_ROOT_PASSWORD=synthetic-root -e MARIADB_DATABASE=sam_ci_invitation -e MARIADB_USER=sam_ci -e MARIADB_PASSWORD=synthetic-only -p 127.0.0.1:33078:3306 mariadb:11.4
           trap 'status=$?; rm -rf .ci-invitations; if [ "$status" -ne 0 ]; then docker rm -f sam-ci-invitations >/dev/null 2>&1 || true; fi' EXIT
@@ -87,7 +93,7 @@ jobs:
       - name: Disabled timeout worker smoke test
         run: npm run assessment:expire
       - name: Disabled synthetic mail dispatcher smoke test
-        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging' || github.ref == 'refs/heads/empanelment-v4.1-staging'
         run: |
           npm run communications:synthetic
           rm -rf .ci-mail-worker
@@ -121,7 +127,7 @@ jobs:
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=webkit node scripts/test-portal-browser.cjs
 
       - name: V4 authenticated desktop and mobile acceptance (HTTPS loopback)
-        if: github.ref == 'refs/heads/empanelment-v4.0-staging'
+        if: github.ref == 'refs/heads/empanelment-v4.0-staging' || github.ref == 'refs/heads/empanelment-v4.1-staging'
         env:
           DB_HOST: '127.0.0.1'
           DB_PORT: '33078'
@@ -155,7 +161,7 @@ jobs:
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=chromium node scripts/test-v4-authenticated-browser.cjs
           NODE_PATH=/tmp/sam-browser-tools/node_modules SAM_BROWSER_ENGINE=webkit node scripts/test-v4-authenticated-browser.cjs
       - name: Dispose V4 synthetic fixtures
-        if: always() && github.ref == 'refs/heads/empanelment-v4.0-staging'
+        if: always() && (github.ref == 'refs/heads/empanelment-v4.0-staging' || github.ref == 'refs/heads/empanelment-v4.1-staging')
         run: |
           docker rm -f sam-ci-invitations >/dev/null 2>&1 || true
           rm -f /tmp/sam-v4-synthetic-backup.sql /tmp/sam-v4-synthetic-backup.sha256 /tmp/sam-v4-browser-key.pem /tmp/sam-v4-browser-cert.pem /tmp/sam-v4-browser-server.log
