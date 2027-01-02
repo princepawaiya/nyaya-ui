@@ -1,4 +1,5 @@
 import "server-only";
+import {purgeV41Mail} from "./v41-mail-retention";
 import {guardV4Retention} from "./v4-retention-guard";
 import {getPool} from "./mysql-pool";
 import {requirePermission,type VerifiedSession} from "./admin-authorization";
@@ -26,6 +27,7 @@ export async function purgeRejected(session:VerifiedSession,references:string[],
    const name=[data?.title,data?.firstName,data?.lastName].filter(v=>typeof v==="string"&&v.trim()).join(" ").trim();if(!name||name.length>300)throw Error("Applicant name unavailable");names.set(String(id),name);ids.push(String(id));
   }
   for(const id of ids){
+   await purgeV41Mail(c,id);
    await c.execute("INSERT INTO rejected_purge_jobs(application_id) VALUES(?)",[id]);
    await c.execute("DELETE v FROM document_verifications v JOIN application_documents d ON d.id=v.document_id WHERE d.application_id=?",[id]);
    for(const table of ["institutional_certificates","official_assessment_attempts","application_assessment_records","application_training_records","application_eligibility_reviews","application_scrutiny","applicant_observations","applicant_access_resets","applicant_recovery_factors","applicant_tracking","application_revisions","institutional_authorities","institutional_decisions","application_documents","application_acceptances","application_audit"]){

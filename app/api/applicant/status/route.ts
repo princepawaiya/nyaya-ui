@@ -1,4 +1,4 @@
-import {v41FixtureEnabled,matchSyntheticApplicant,requestSyntheticRecovery} from "@/lib/v41-applicant-mail";
+import {v41FixtureEnabled,matchSyntheticApplicant,requestSyntheticRecovery} from "../../../../lib/v41-applicant-mail";
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {validApplicationReference,displayTablesAvailable} from "../../../../lib/application-reference-lookup";
 import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";

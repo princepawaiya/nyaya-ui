@@ -76,11 +76,11 @@ export function subjectAndBody(subject:unknown,body:unknown){
  if(typeof body!=="string"||!body.trim()||Buffer.byteLength(body,"utf8")>16000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(body))throw Error("Invalid body");
  return {subject:subject.trim(),body:body.replace(/\r\n?/g,"\n")};
 }
-export type ApprovedMessage={recipient:string;applicationId:string|null;subject:string;body:string;attachmentHashes:string[]};
+export type ApprovedMessage={recipient:string;applicationId:string|null;subject:string;body:string;attachmentHashes:string[];recoveryId?:string;trackingHash?:string};
 export function operationFingerprint(input:{actor:string;senderId:string;senderAddress:string;reason:MailReason;configVersion:number;messages:ApprovedMessage[]}){
  if(!input.messages.length||input.messages.length>maxRecipients||new Set(input.messages.map(m=>m.recipient+"\0"+m.applicationId)).size!==input.messages.length)throw Error("Invalid approved messages");
  // Explicit canonical field order. Every recipient, message and attachment is bound to the approval.
- const payload=[input.actor,input.senderId,input.senderAddress,input.reason,input.configVersion,input.messages.map(m=>[m.recipient,m.applicationId,m.subject,m.body,[...m.attachmentHashes]])];
+ const payload=[input.actor,input.senderId,input.senderAddress,input.reason,input.configVersion,input.messages.map(m=>[m.recipient,m.applicationId,m.subject,m.body,[...m.attachmentHashes],m.recoveryId??null,m.trackingHash??null])];
  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 export function newDispatchOtp(){return String(randomInt(0,1000000)).padStart(6,"0");}

@@ -114,3 +114,12 @@ CREATE TABLE IF NOT EXISTS v41_applicant_access_consents (
  FOREIGN KEY(application_id) REFERENCES applications(id),
  INDEX(application_id,accepted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+
+CREATE TABLE IF NOT EXISTS v41_mail_operation_applications (
+ operation_id CHAR(36) NOT NULL,
+ application_id CHAR(36) NOT NULL,
+ PRIMARY KEY(operation_id,application_id),
+ FOREIGN KEY(operation_id) REFERENCES v41_mail_operations(id),
+ FOREIGN KEY(application_id) REFERENCES applications(id),
+ INDEX(application_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;

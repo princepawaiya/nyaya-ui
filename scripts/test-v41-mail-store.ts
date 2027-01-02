@@ -22,7 +22,7 @@ async function main(){
   await assert.rejects(store.configureSyntheticSender(registrar,{address:"empanelment@example.invalid",authorization:"contact@example.invalid",defaultSender:true}));
   await assert.rejects(store.configureSyntheticSender(admin,{address:"real@example.com",authorization:"contact@example.invalid",defaultSender:true}));
   const sender=await store.configureSyntheticSender(admin,{address:"empanelment@example.invalid",authorization:"contact@example.invalid",defaultSender:true});
-  const grant={senderId:sender.id,individual:true,bulk:true,attachments:false};
+  const grant={senderId:sender.id,individual:true,bulk:true,attachments:true};
   await store.setSyntheticGrant(admin,{...grant,role:"registrar"});
   await store.setSyntheticGrant(admin,{...grant,role:"scrutiny_officer"});
   const draft=await store.draftSyntheticUpdate(registrar,{senderId:sender.id,applicationId:a,reason:"general"});assert.equal(draft.recipient,"f***@example.invalid");
@@ -46,6 +46,7 @@ async function main(){
   const applicant=await import("../lib/v41-applicant-mail");
   const access="AbCdEf123456",privacy="c".repeat(64);
   process.env.SAMANJASYA_PRIVACY_SHA256=privacy;
+  process.env.SAMANJASYA_COMMUNICATIONS_ENABLED="false";
   const conn=await pool.getConnection();
   try{
    await conn.beginTransaction();
@@ -68,7 +69,34 @@ async function main(){
    assert.ok(!Buffer.from(ack[0].encrypted_payload).includes(Buffer.from(access)));
    assert.ok(openMail<{body:string}>(Buffer.from(ack[0].encrypted_payload),ack[0].id+":outbox").body.includes(access));
   }catch(e){await conn.rollback();throw e;}finally{conn.release();}
-  await store.setSyntheticGrant(admin,{...grant,accountId:registrar.userId,individual:false,bulk:false});
+  const [ackRows]=await pool.execute<RowDataPacket[]>("SELECT id FROM v41_mail_outbox WHERE application_id=? AND reason='acknowledgement'",[a]);
+  assert.equal((await store.acceptSyntheticAcknowledgement(ackRows[0].id)).state,"synthetic_accepted");
+  const approve=async(reason:string,applicationId:string,recoveryId?:string)=>{
+   const d=await store.draftSyntheticUpdate(registrar,{senderId:sender.id,applicationId,reason,recoveryId});
+   const o=await store.requestSyntheticOtp(registrar,{senderId:sender.id,reason,messages:[{applicationId,recoveryId,subject:d.subject,body:d.body}]});
+   const [ch]=await pool.execute<RowDataPacket[]>("SELECT id,encrypted_payload FROM v41_mail_outbox WHERE operation_id=? AND reason='dispatch_otp'",[o.id]);
+   const code=openMail<{body:string}>(Buffer.from(ch[0].encrypted_payload),ch[0].id+":outbox").body.match(/Authorization code: (\d{6})/)![1];
+   assert.equal((await store.acceptSyntheticOutbox(registrar,ch[0].id)).state,"synthetic_accepted");
+   assert.equal((await store.authorizeSyntheticUpdate(registrar,o.id,code)).authorized,true);
+   const [out]=await pool.execute<RowDataPacket[]>("SELECT id,encrypted_payload FROM v41_mail_outbox WHERE operation_id=? AND reason=?",[o.id,reason]);
+   return out[0];
+  };
+  const recovery=(await store.syntheticRecoveryQueue(registrar))[0];
+  const reset=await approve("recovery",a,recovery.id);
+  const resetCode=openMail<{code:string}>(Buffer.from(reset.encrypted_payload),reset.id+":outbox").code;
+  const [oldHash]=await pool.execute<RowDataPacket[]>("SELECT access_hash FROM applicant_tracking WHERE application_id=?",[a]);
+  assert.equal(oldHash[0].access_hash,createHash("sha256").update(access).digest("hex"));
+  assert.equal((await store.acceptSyntheticOutbox(registrar,reset.id)).state,"synthetic_accepted");
+  const [newHash]=await pool.execute<RowDataPacket[]>("SELECT access_hash FROM applicant_tracking WHERE application_id=?",[a]);
+  assert.equal(newHash[0].access_hash,createHash("sha256").update(resetCode).digest("hex"));
+  assert.equal((await store.syntheticRecoveryQueue(registrar)).length,0);
+  await assert.rejects(store.acceptSyntheticOutbox(registrar,reset.id));
+  await assert.rejects(store.draftSyntheticUpdate(registrar,{senderId:sender.id,applicationId:b,reason:"certificate"}));
+  const [existingCert]=await pool.query<RowDataPacket[]>("SELECT c.application_id FROM institutional_certificates c JOIN applications a ON a.id=c.application_id JOIN institutional_decisions d ON d.id=c.decision_id WHERE c.revoked_at IS NULL AND d.outcome='approved' AND DATE(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 330 MINUTE)) BETWEEN d.starts_on AND d.ends_on AND d.id=(SELECT MAX(id) FROM institutional_decisions WHERE application_id=c.application_id) LIMIT 1");
+  assert.equal(existingCert.length,1,"Expected an existing valid synthetic certificate");
+  const cert=await approve("certificate",String(existingCert[0].application_id));
+  assert.equal((await store.acceptSyntheticOutbox(registrar,cert.id)).state,"synthetic_accepted");
+  await store.setSyntheticGrant(admin,{...grant,accountId:registrar.userId,individual:false,bulk:false,attachments:false});
   await assert.rejects(store.requestSyntheticOtp(registrar,input));
   const [after]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(after,before);
   process.env.SAMANJASYA_V41_MAIL_MODE="off";await assert.rejects(store.syntheticHistory(registrar,a));

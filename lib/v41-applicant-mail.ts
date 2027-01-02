@@ -33,7 +33,7 @@ export async function matchSyntheticApplicant(c:MysqlConnection,input:{email:unk
  if(input.consent!==true||typeof input.privacyHash!=="string"||! /^[a-f0-9]{64}$/.test(input.privacyHash)||input.privacyHash!==process.env.SAMANJASYA_PRIVACY_SHA256||typeof input.code!=="string"||! /^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(input.code))return null;
  let email:string;try{email=validateRecipient(input.email,"synthetic");}catch{return null;}
  const hash=emailLookupHash(mailKeys().lookup,email);
- const found=await rows(c,"SELECT a.id,a.reference,a.applicant_data,t.access_hash,p.privacy_accepted FROM v41_applicant_email_index i JOIN applications a ON a.id=i.application_id JOIN applicant_tracking t ON t.application_id=a.id JOIN application_acceptances p ON p.application_id=a.id WHERE i.email_hash=? LIMIT 100 FOR UPDATE",[hash]);
+ const found=await rows(c,"SELECT a.id,a.reference,a.applicant_data,t.access_hash,p.privacy_accepted FROM applications a LEFT JOIN v41_applicant_email_index i ON a.id=i.application_id JOIN applicant_tracking t ON t.application_id=a.id JOIN application_acceptances p ON p.application_id=a.id WHERE (i.email_hash=? OR (i.application_id IS NULL AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(a.applicant_data,'$.email'))))=?)) LIMIT 100 FOR UPDATE",[hash,email]);
  const actual=Buffer.from(digest(input.code),"hex"),matches=found.filter(x=>{
   const stored=String(x.access_hash??"");if(!/^[a-f0-9]{64}$/.test(stored)||!timingSafeEqual(actual,Buffer.from(stored,"hex"))||Number(x.privacy_accepted)!==1)return false;
   try{const data=typeof x.applicant_data==="string"?JSON.parse(x.applicant_data):x.applicant_data;return validateRecipient(data?.email,"synthetic")===email;}catch{return false;}
@@ -49,7 +49,7 @@ export async function requestSyntheticRecovery(c:MysqlConnection,input:{email:un
  if(input.consent!==true||typeof input.privacyHash!=="string"||! /^[a-f0-9]{64}$/.test(input.privacyHash)||input.privacyHash!==process.env.SAMANJASYA_PRIVACY_SHA256)return;
  let email:string;try{email=validateRecipient(input.email,"synthetic");}catch{return;}
  const hash=emailLookupHash(mailKeys().lookup,email);
- const found=await rows(c,"SELECT a.id,a.applicant_data,p.privacy_accepted FROM v41_applicant_email_index i JOIN applications a ON a.id=i.application_id JOIN application_acceptances p ON p.application_id=a.id WHERE i.email_hash=? LIMIT 2 FOR UPDATE",[hash]);
+ const found=await rows(c,"SELECT a.id,a.applicant_data,p.privacy_accepted FROM applications a LEFT JOIN v41_applicant_email_index i ON a.id=i.application_id JOIN application_acceptances p ON p.application_id=a.id WHERE (i.email_hash=? OR (i.application_id IS NULL AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(a.applicant_data,'$.email'))))=?)) LIMIT 2 FOR UPDATE",[hash,email]);
  if(found.length!==1||Number(found[0].privacy_accepted)!==1)return;
  const a=found[0];
  try{const data=typeof a.applicant_data==="string"?JSON.parse(a.applicant_data):a.applicant_data;if(validateRecipient(data?.email,"synthetic")!==email)return;}catch{return;}

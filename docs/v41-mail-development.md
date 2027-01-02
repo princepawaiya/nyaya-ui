@@ -75,3 +75,31 @@ revalidation; official decision and recovery message integration; automatic
 acknowledgement dispatch; existing-record email index backfill; credential reset
 and recovery completion; secret expiry/retention and existing deletion workflow
 compatibility; complete database, browser and security acceptance. Do not deploy.
+
+
+## Increment 3 — consolidated CI #130 correction and synthetic integration
+
+The institutional TypeScript test compiler does not resolve Next path aliases;
+the applicant status route now uses a relative import. The pending-applications
+register can compose separate editable drafts for up to 25 selected records.
+Certificate messages retrieve the existing valid issued PDF and bind its hash
+to OTP approval and synthetic dispatch. Approval/rejection reason choices
+require a matching latest institutional decision. Recovery requests require an
+assigned permitted officer and a one-time approval, bind the pending request
+and prior tracking hash, generate a code server-side, and rotate it only upon
+synthetic acceptance. Automatic acknowledgements can be consumed by the
+synthetic sink; no real recipient can be used. Existing email+code records
+without an index may match the exact normalized submitted email. Sender
+retirement retains history. The existing authorized permanent deletion
+transaction now removes V4.1 personal payloads and cancels pending challenges
+while preserving unrelated recipients' history; partial schema fails closed.
+The fixture test covers acknowledgement, OTP-bound recovery, code rotation
+and certificate delivery. No production changes or live email.
+
+Still NOT ready for release: provider-authenticated delivery and sender
+verification, production outbox/OTP dispatcher, team communications, official
+letters and authorized scanned non-certificate document attachments, full
+HTTP/browser acceptance of V4.1 flows and retention scheduling. Actual
+GoDaddy mailbox type, entitlement, TLS connectivity and credentials have not
+been verified. Do not activate or deploy this branch. The synthetic acceptance
+runner does not deliver any mailbox message.

@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {maintenanceRoute} from "@/lib/maintenance-route";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
-import {v41StoreEnabled,listSyntheticSenders,configureSyntheticSender,setSyntheticGrant,draftSyntheticUpdate,requestSyntheticOtp,authorizeSyntheticUpdate,syntheticHistory,syntheticRecoveryQueue} from "@/lib/v41-mail-store";
+import {v41StoreEnabled,listSyntheticSenders,configureSyntheticSender,retireSyntheticSender,setSyntheticGrant,draftSyntheticUpdate,requestSyntheticOtp,authorizeSyntheticUpdate,syntheticHistory,syntheticRecoveryQueue} from "@/lib/v41-mail-store";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});
@@ -30,6 +30,7 @@ async function post(req:NextRequest){
   let result:unknown;
   switch(b.action){
    case "configure":result=await configureSyntheticSender(s,b);break;
+   case "retire":result=await retireSyntheticSender(s,b.senderId);break;
    case "grant":result=await setSyntheticGrant(s,b);break;
    case "draft":result=await draftSyntheticUpdate(s,b);break;
    case "request":result=await requestSyntheticOtp(s,b);break;
