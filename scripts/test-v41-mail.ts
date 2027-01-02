@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {randomBytes,randomUUID} from "node:crypto";
 import {mailMode,normalizeMailAddress,validateRecipient,requireDispatchAccess,operationFingerprint,otpDigest,verifyDispatchOtp,emailLookupHash,newDispatchOtp} from "../lib/v41-mail-policy";
 import {renderMailDraft} from "../lib/v41-mail-templates";
-import {mimeMessage,syntheticMessage,verifySmtpSession,verifyTitanMailbox,type SmtpChannel} from "../lib/v41-mail-smtp";
+import {mimeMessage,syntheticMessage,syntheticAuthenticatedMessage,deliverTitanMessage,verifySmtpSession,verifyTitanMailbox,type SmtpChannel} from "../lib/v41-mail-smtp";
 async function main(){
  assert.equal(mailMode({}),"off");
  assert.equal(mailMode({SAMANJASYA_V41_MAIL_MODE:"live"}),"off");
@@ -35,6 +35,8 @@ async function main(){
  assert.throws(()=>mimeMessage({...message,subject:"bad\r\nBcc: x"},boundary));
  assert.throws(()=>mimeMessage({...message,attachments:[{name:"evil\r\n.pdf",bytes:Buffer.from("%PDF-fixture")}]},boundary));
  await assert.rejects(()=>syntheticMessage(c,{...message,to:"real@example.com"},boundary));
+ commands.length=0;await syntheticAuthenticatedMessage(c,message,boundary,"synthetic-password");assert.deepEqual(commands.map(x=>x.split(" ")[0]),["EHLO","AUTH","MAIL","RCPT","DATA","QUIT"]);
+ await assert.rejects(()=>deliverTitanMessage(message,boundary,"synthetic-password"));
  await assert.rejects(()=>verifyTitanMailbox("mail@samanjasya.com","synthetic-password"));
  console.log("PASS: V4.1 isolated policy, OTP binding, templates, MIME, synthetic SMTP and no-dispatch probe");
 }

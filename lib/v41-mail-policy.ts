@@ -26,7 +26,7 @@ export const otpLifetimeMs=5*60*1000;
 export const otpMaxAttempts=5;
 export function mailMode(e:Record<string,string|undefined>=process.env):MailMode{
  const fixture=e.DB_HOST==="127.0.0.1"&&e.DB_PORT==="33078"&&e.DB_NAME==="sam_ci_invitation";
- if(fixture&&e.SAMANJASYA_V41_MAIL_MODE==="synthetic"&&e.SAMANJASYA_INVITATION_ORIGIN==="https://synthetic.example.invalid")return "synthetic";
+ if(fixture&&e.SAMANJASYA_V41_MAIL_MODE==="synthetic"&&(e.SAMANJASYA_INVITATION_ORIGIN==="https://synthetic.example.invalid"||(e.SAMANJASYA_PROTECTED_FIXTURE==="true"&&e.SAMANJASYA_INVITATION_ORIGIN==="https://127.0.0.1:3443")))return "synthetic";
  // Separate from the legacy synthetic flag. Live activation requires a later, explicit release gate.
  if(!fixture&&e.NODE_ENV==="production"&&e.SAMANJASYA_V41_MAIL_MODE==="live"&&e.SAMANJASYA_V41_MAIL_ACTIVATED==="true"&&
  e.SAMANJASYA_V4_PRODUCTION_MODE==="true"&&e.SAMANJASYA_INVITATION_ORIGIN==="https://samanjasya-odr-empanelment.samanjasya.com"&&
@@ -76,11 +76,11 @@ export function subjectAndBody(subject:unknown,body:unknown){
  if(typeof body!=="string"||!body.trim()||Buffer.byteLength(body,"utf8")>16000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(body))throw Error("Invalid body");
  return {subject:subject.trim(),body:body.replace(/\r\n?/g,"\n")};
 }
-export type ApprovedMessage={recipient:string;applicationId:string|null;subject:string;body:string;attachmentHashes:string[];recoveryId?:string;trackingHash?:string};
+export type ApprovedMessage={recipient:string;applicationId:string|null;subject:string;body:string;attachmentHashes:string[];documentIds?:string[];teamAccountId?:string;recoveryId?:string;trackingHash?:string};
 export function operationFingerprint(input:{actor:string;senderId:string;senderAddress:string;reason:MailReason;configVersion:number;messages:ApprovedMessage[]}){
  if(!input.messages.length||input.messages.length>maxRecipients||new Set(input.messages.map(m=>m.recipient+"\0"+m.applicationId)).size!==input.messages.length)throw Error("Invalid approved messages");
  // Explicit canonical field order. Every recipient, message and attachment is bound to the approval.
- const payload=[input.actor,input.senderId,input.senderAddress,input.reason,input.configVersion,input.messages.map(m=>[m.recipient,m.applicationId,m.subject,m.body,[...m.attachmentHashes],m.recoveryId??null,m.trackingHash??null])];
+ const payload=[input.actor,input.senderId,input.senderAddress,input.reason,input.configVersion,input.messages.map(m=>[m.recipient,m.applicationId,m.subject,m.body,[...m.attachmentHashes],m.recoveryId??null,m.trackingHash??null,m.teamAccountId??null,m.documentIds??[]])];
  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 export function newDispatchOtp(){return String(randomInt(0,1000000)).padStart(6,"0");}

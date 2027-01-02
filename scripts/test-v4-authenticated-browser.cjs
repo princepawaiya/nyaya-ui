@@ -84,6 +84,35 @@ async function main(){
     assert.ok(session?.httpOnly&&session.secure&&session.sameSite==="Strict"&&session.path==="/");
     assert.equal((await context.request.post(login,{headers:{origin:base},data:{email:account.email,password:account.password,code:usedCode}})).status(),401);
     account.secret.fill(0);
+    if(process.env.SAMANJASYA_V41_MAIL_MODE==="synthetic"){
+     // Test-only sink lives in this disposable runner, never in a web endpoint.
+     const Module=require("node:module"),load=Module._load;
+     Module._load=function(name,...args){return name==="server-only"?{}:load.call(this,name,...args);};
+     const store=require("../.ci-invitations/lib/v41-mail-store.js"),{openMail}=require("../.ci-invitations/lib/v41-mail-vault.js");
+     const actor={userId:account.id,roles:["registrar"],active:true,mfaVerified:true,expiresAt:Date.now()+600000};
+     const [targets]=await db.query("SELECT id FROM admin_accounts WHERE active=1 AND email LIKE '%@example.invalid' ORDER BY id LIMIT 1");assert.ok(targets[0]);
+     assert.equal((await context.request.post(base+"/api/admin/v41-mail",{headers:{origin:"https://untrusted.invalid"},data:{action:"request"}})).status(),403);
+     await page.getByRole("button",{name:"Share team update on email"}).click();
+     await page.getByRole("button",{name:"Generate team drafts"}).waitFor({state:"visible"});
+     const team=page.locator("section").filter({has:page.getByRole("button",{name:"Share team update on email"})});
+     await team.getByRole("checkbox").first().check();
+     await team.getByRole("button",{name:"Generate team drafts"}).click();
+     await team.getByLabel("Email draft").fill("Synthetic browser team update.");
+     await team.getByRole("button",{name:"Approve team drafts and request access code"}).click();
+     await team.getByLabel("One-time access code").waitFor({state:"visible"});
+     const [queued]=await db.execute("SELECT m.id,m.encrypted_payload FROM v41_mail_outbox m WHERE m.actor_id=? AND m.reason='dispatch_otp' AND m.state='queued'",[account.id]);assert.equal(queued.length,1);
+     const otp=openMail(Buffer.from(queued[0].encrypted_payload),queued[0].id+":outbox").body.match(/Authorization code: (\d{6})/)[1];
+     assert.equal((await store.acceptSyntheticOutbox(actor,queued[0].id)).state,"synthetic_accepted");
+     await team.getByLabel("One-time access code").fill(otp);
+     await team.getByRole("button",{name:"Authorize team updates"}).click();
+     await team.getByRole("status").filter({hasText:"Authorized synthetic team updates queued."}).waitFor({timeout:20000});
+     const [updates]=await db.execute("SELECT id FROM v41_mail_outbox WHERE actor_id=? AND reason='team' AND state='queued'",[account.id]);assert.equal(updates.length,1);
+     assert.equal((await store.acceptSyntheticOutbox(actor,updates[0].id)).state,"synthetic_accepted");
+     await team.getByRole("button",{name:"Refresh team history"}).click();
+     await team.getByText("Synthetic accepted (not sent)",{exact:false}).waitFor({timeout:20000});
+     await noOverflow(page);
+
+    }
     assert.equal((await context.request.get(base+"/api/admin/invitations")).status(),200);
     assert.equal((await context.request.post(base+"/api/admin/invitations",{headers:{origin:"https://untrusted.invalid"},data:{action:"save",profile:{}}})).status(),403);
     await page.goto(base+"/admin/invitations");await visible(page,"Invitation-based empanelment");
@@ -124,6 +153,6 @@ async function main(){
    }finally{await context.close();}
   }
   console.log("PASS: "+engine+" authenticated registrar desktop/mobile/narrow workspaces, persisted invitation draft, real password/TOTP login, secure cookies, replay rejection, logout/revocation, protected sessions and cross-origin rejection.");
- }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(()=>resolve()));await db.end();}
+ }finally{if(process.env.SAMANJASYA_V41_MAIL_MODE==="synthetic"){try{await require("../.ci-invitations/lib/mysql-pool.js").getPool().end();}catch{}}if(browser)await browser.close();await new Promise(resolve=>server.close(()=>resolve()));await db.end();}
 }
 main().catch(e=>{console.error("Authenticated browser acceptance failed:",e.message);process.exitCode=1;});

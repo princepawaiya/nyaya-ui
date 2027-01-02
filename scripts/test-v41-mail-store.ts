@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
-import {readFile} from "node:fs/promises";
+import {readFile,mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {Module} from "node:module";
 import type {Role,VerifiedSession} from "../lib/admin-authorization";
 import type {RowDataPacket} from "mysql2";
@@ -11,11 +13,14 @@ async function main(){
  Object.assign(process.env,{DB_HOST:"127.0.0.1",DB_PORT:"33078",DB_NAME:"sam_ci_invitation",DB_USER:"sam_ci",DB_PASSWORD:"synthetic-only",SAMANJASYA_ADMIN_LOGIN_ENABLED:"true",SAMANJASYA_V41_MAIL_MODE:"synthetic",SAMANJASYA_INVITATION_ORIGIN:"https://synthetic.example.invalid",SAMANJASYA_V41_PAYLOAD_KEY:randomBytes(32).toString("hex"),SAMANJASYA_V41_OTP_KEY:randomBytes(32).toString("hex"),SAMANJASYA_V41_LOOKUP_KEY:randomBytes(32).toString("hex")});
  const {getPool}=await import("../lib/mysql-pool"),store=await import("../lib/v41-mail-store"),{openMail}=await import("../lib/v41-mail-vault");
  const pool=getPool();
+ const storage=await mkdtemp(join(tmpdir(),"sam-v41-docs-"));
+ process.env.SAMANJASYA_PRIVATE_STORAGE=storage;process.env.SAMANJASYA_STORAGE_KEY=randomBytes(32).toString("hex");
  try{
   const [before]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");
   const sql=(await readFile("db/production-v41/036_email_foundation_mariadb.sql","utf8")).replace(/^--.*$/gm,"").split(";").map(x=>x.trim()).filter(Boolean);
   for(let i=0;i<2;i++)for(const q of sql){assert.match(q,/^CREATE TABLE IF NOT EXISTS v41_/);await pool.query(q);}
-  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts(id,active,display_name) VALUES(?,1,?)",[userId,"Synthetic V4.1 "+role]);await pool.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[userId,role]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
+  await pool.query("ALTER TABLE admin_accounts ADD COLUMN IF NOT EXISTS email VARCHAR(254) NULL");
+  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts(id,active,display_name,email) VALUES(?,1,?,?)",[userId,"Synthetic V4.1 "+role,userId+"@example.invalid"]);await pool.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[userId,role]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
   const admin=await session("super_admin"),registrar=await session("registrar"),officer=await session("scrutiny_officer"),other=await session("registrar");
   const make=async(email:string,consent=true)=>{const id=randomUUID();await pool.execute("INSERT INTO applications(id,reference,applicant_data,status) VALUES(?,?,?,'received')",[id,"SAM-2026-"+id.toUpperCase(),JSON.stringify({firstName:"Synthetic",lastName:"V41",email})]);await pool.execute("INSERT INTO application_acceptances(application_id,rules_version,rules_sha256,privacy_version,privacy_sha256,truth_accepted,discretion_accepted,rules_accepted,privacy_accepted) VALUES(?,?,?,?,?,?,?,?,?)",[id,"test-only","a".repeat(64),"privacy-test","b".repeat(64),1,1,1,consent?1:0]);return id;};
   const a=await make("fixture-a@example.invalid"),b=await make("fixture-b@example.invalid"),real=await make("real@example.com"),noConsent=await make("no-consent@example.invalid",false);
@@ -99,11 +104,30 @@ async function main(){
   assert.equal(existingCert.length,1,"Expected an existing valid synthetic certificate");
   const cert=await approve("certificate",String(existingCert[0].application_id));
   assert.equal((await store.acceptSyntheticOutbox(registrar,cert.id)).state,"synthetic_accepted");
+  const doc=await (await import("../lib/private-document-storage")).storeDocument(b,"cv",Buffer.from("%PDF-1.4\nSynthetic evidence"));
+  await pool.execute("INSERT INTO application_documents(id,application_id,category,storage_key,media_type,byte_count,sha256,review_status) VALUES(?,?,?,?,?,?,?,'scanned_clean')",[doc.id,b,"cv",doc.storageKey,doc.mediaType,doc.byteCount,doc.sha256]);
+  assert.deepEqual(await store.listSyntheticDocuments(registrar,b,sender.id),[{id:doc.id,category:"cv"}]);
+  await assert.rejects(store.listSyntheticDocuments(officer,b,sender.id));
+  await assert.rejects(store.requestSyntheticOtp(registrar,{senderId:sender.id,reason:"general",messages:[{applicationId:a,subject:"Test",body:"Test",documentIds:[doc.id]}]}));
+  const submit=async(reason:string,message:{applicationId?:string;teamAccountId?:string;documentIds?:string[]})=>{
+   const o=await store.requestSyntheticOtp(registrar,{senderId:sender.id,reason,messages:[{...message,subject:"Synthetic update",body:"Synthetic details"}]});
+   const [ch]=await pool.execute<RowDataPacket[]>("SELECT id,encrypted_payload FROM v41_mail_outbox WHERE operation_id=? AND reason='dispatch_otp'",[o.id]);
+   const code=openMail<{body:string}>(Buffer.from(ch[0].encrypted_payload),ch[0].id+":outbox").body.match(/Authorization code: (\d{6})/)![1];
+   assert.equal((await store.acceptSyntheticOutbox(registrar,ch[0].id)).state,"synthetic_accepted");
+   assert.equal((await store.authorizeSyntheticUpdate(registrar,o.id,code)).authorized,true);
+   const [out]=await pool.execute<RowDataPacket[]>("SELECT id FROM v41_mail_outbox WHERE operation_id=? AND reason=?",[o.id,reason]);
+   assert.equal((await store.acceptSyntheticOutbox(registrar,out[0].id)).state,"synthetic_accepted");
+  };
+  await submit("general",{applicationId:b,documentIds:[doc.id]});
+  await assert.rejects(store.listSyntheticTeam(officer));assert.ok((await store.listSyntheticTeam(registrar)).some(r=>r.id===other.userId));
+  await submit("team",{teamAccountId:other.userId});
+  assert.equal((await store.syntheticTeamHistory(registrar))[0].state,"accepted");
+  assert.equal((await store.syntheticTeamHistory(other)).length,0);
   await store.setSyntheticGrant(admin,{...grant,accountId:registrar.userId,individual:false,bulk:false,attachments:false});
   await assert.rejects(store.requestSyntheticOtp(registrar,input));
   const [after]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(after,before);
   process.env.SAMANJASYA_V41_MAIL_MODE="off";await assert.rejects(store.syntheticHistory(registrar,a));
   console.log("PASS: V4.1 additive schema, sender and RBAC controls, encrypted OTP, no preauthorization dispatch, transactional bulk queue, concurrent replay prevention, synthetic sink, privacy, audit and legacy sentinel.");
- }finally{await pool.end();}
+ }finally{await pool.end();await rm(storage,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error("V4.1 synthetic store failed:",e.message);process.exitCode=1;});

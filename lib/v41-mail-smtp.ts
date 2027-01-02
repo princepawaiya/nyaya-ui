@@ -23,23 +23,29 @@ export function mimeMessage(m:MailMessage,boundary:string){
  '--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',b64(body),...pieces,'--'+boundary+'--',''].join("\r\n");
 }
 // No MAIL, RCPT or DATA commands are used for feasibility verification.
-export async function verifySmtpSession(c:SmtpChannel,username:string,password:string){
+async function authenticate(c:SmtpChannel,username:string,password:string){
  const user=normalizeMailAddress(username);
  if(!password||password.length>1024||/[\x00\r\n]/.test(password))throw Error("Invalid SMTP credential");
  await c.command("EHLO samanjasya.com",[250]);
  await c.command("AUTH PLAIN "+Buffer.from("\0"+user+"\0"+password).toString("base64"),[235]);
- await c.command("QUIT",[221]);
 }
-export async function syntheticMessage(c:SmtpChannel,m:MailMessage,boundary:string){
- const from=validateOfficialSender(m.from,"synthetic"),to=validateRecipient(m.to,"synthetic");
+export async function verifySmtpSession(c:SmtpChannel,username:string,password:string){await authenticate(c,username,password);await c.command("QUIT",[221]);}
+async function envelope(c:SmtpChannel,m:MailMessage,boundary:string,mode:"synthetic"|"live"){
+ const from=validateOfficialSender(m.from,mode),to=validateRecipient(m.to,mode);
  const content=mimeMessage(m,boundary);
  await c.command("MAIL FROM:<"+from+">",[250]);
  await c.command("RCPT TO:<"+to+">",[250,251]);
  await c.command("DATA",[354]);
  await c.data(content);
 }
-// Only the SMTP feasibility probe is wired to external transport. Never invoked automatically.
-export async function verifyTitanMailbox(username:string,password:string){
+export async function syntheticMessage(c:SmtpChannel,m:MailMessage,boundary:string){return envelope(c,m,boundary,"synthetic");}
+// Authenticated synthetic transport exercises the same protocol as the provider adapter.
+export async function syntheticAuthenticatedMessage(c:SmtpChannel,m:MailMessage,boundary:string,password:string){
+ validateRecipient(m.to,"synthetic");validateOfficialSender(m.from,"synthetic");
+ await authenticate(c,m.from,password);await envelope(c,m,boundary,"synthetic");try{await c.command("QUIT",[221]);}catch{/* already accepted */}
+}
+// External adapter is deliberately not attached to any web route or worker in this staging increment.
+async function titanSession<T>(username:string,work:(c:SmtpChannel)=>Promise<T>){
  if(mailMode()!=="live")throw Error("SMTP verification not activated");
  validateOfficialSender(username,"live");
  const socket=connect({host:"smtpout.secureserver.net",port:465,servername:"smtpout.secureserver.net",rejectUnauthorized:true,minVersion:"TLSv1.2"});
@@ -75,11 +81,26 @@ export async function verifyTitanMailbox(username:string,password:string){
  };
  const channel:SmtpChannel={
   async command(line,expected){if(/[\r\n]/.test(line))throw Error("Invalid SMTP command");socket.write(line+"\r\n");if(!expected.includes(await read()))throw Error("SMTP command rejected");},
-  async data(){throw Error("Probe cannot transmit messages");}
+  async data(content){
+   if(!content.endsWith("\r\n"))throw Error("Invalid SMTP data");
+   socket.write(content.replace(/(^|\r\n)\./g,"$1..")+".\r\n");
+   if(await read()!==250)throw Error("SMTP acceptance not confirmed");
+  }
  };
  try{
   await new Promise<void>((resolve,reject)=>{socket.once("secureConnect",resolve);socket.once("error",()=>reject(Error("SMTP TLS connection failed")));socket.once("close",()=>reject(Error("SMTP connection closed")));});
   if(await read()!==220)throw Error("SMTP greeting rejected");
-  await verifySmtpSession(channel,username,password);
+  return await work(channel);
  }finally{clearTimeout(deadline);socket.destroy();}
+}
+
+export async function verifyTitanMailbox(username:string,password:string){
+ return titanSession(username,c=>verifySmtpSession(c,username,password));
+}
+// Caller must durably claim and revalidate a queued message before delivery. Any
+// thrown error is ambiguous for the caller: never automatically retry it.
+export async function deliverTitanMessage(m:MailMessage,boundary:string,password:string){
+ if(mailMode()!=="live")throw Error("SMTP delivery not activated");
+ validateOfficialSender(m.from,"live");validateRecipient(m.to,"live");mimeMessage(m,boundary);
+ return titanSession(m.from,async c=>{await authenticate(c,m.from,password);await envelope(c,m,boundary,"live");try{await c.command("QUIT",[221]);}catch{/* provider already accepted DATA */}return "accepted" as const;});
 }

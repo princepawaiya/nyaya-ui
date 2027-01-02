@@ -7,6 +7,7 @@ import {mailMode,requireMailSession,canManageMail,validateOfficialSender,validat
 import {renderMailDraft} from "./v41-mail-templates";
 import {mailKeys,sealMail,openMail} from "./v41-mail-vault";
 import {syntheticMessage,type Attachment} from "./v41-mail-smtp";
+import {effectiveDocumentInventory,verifyEvidenceBytes} from "./effective-documents";
 import {persistTrackingReset} from "./applicant-tracking-reset";
 
 // This increment is intentionally synthetic-only: not even the live mode can open this store.
@@ -14,7 +15,7 @@ export function v41StoreEnabled(){return mailMode()==="synthetic"&&process.env.D
 const uuid=(id:unknown):id is string=>typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 const assertId=(id:unknown)=>{if(!uuid(id))throw Error("Invalid identifier");return id;};
 const mask=(email:string)=>email[0]+"***@"+email.split("@")[1];
-const manualReasons=["invitation","deficiency","correction","assessment_invitation","assessment_completed","training_invitation","training_completed","approved","rejected","certificate","general","recovery"] as const;
+const manualReasons=["invitation","deficiency","correction","assessment_invitation","assessment_completed","training_invitation","training_completed","approved","rejected","certificate","general","recovery","team"] as const;
 export const v41ManualReasons=manualReasons;
 const manual=(v:unknown):v is MailReason=>typeof v==="string"&&(manualReasons as readonly string[]).includes(v);
 const privileged=(s:VerifiedSession)=>s.roles.some(r=>r==="super_admin"||r==="registrar");
@@ -60,6 +61,46 @@ async function contact(c:PoolConnection,s:VerifiedSession,id:string){
  }
  const data=typeof r.applicant_data==="string"?JSON.parse(r.applicant_data):r.applicant_data;
  return {recipient:validateRecipient(data?.email,"synthetic"),name:String(data?.firstName??"Applicant")+" "+String(data?.lastName??""),reference:String(r.reference)};
+}
+async function teamContact(c:PoolConnection,s:VerifiedSession,id:string){
+ if(!privileged(s))throw Error("Access denied");
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT id,email,display_name FROM admin_accounts WHERE id=? AND active=1 FOR UPDATE",[assertId(id)]);
+ const r=rows[0];if(!r)throw Error("Team member unavailable");
+ return {recipient:validateRecipient(r.email,"synthetic"),name:String(r.display_name),reference:undefined};
+}
+export async function listSyntheticTeam(s:VerifiedSession){
+ return tx(async c=>{
+  const a=await actor(c,s);if(!privileged(a))throw Error("Access denied");
+  const [rows]=await c.query<RowDataPacket[]>("SELECT id,email,display_name FROM admin_accounts WHERE active=1 ORDER BY display_name,id LIMIT 250");
+  return rows.flatMap(r=>{try{return [{id:String(r.id),name:String(r.display_name),recipient:mask(validateRecipient(r.email,"synthetic"))}];}catch{return [];}});
+ });
+}
+async function documentRows(c:PoolConnection,s:VerifiedSession,id:string){
+ if(!s.roles.some(r=>["super_admin","registrar","scrutiny_officer"].includes(r)))throw Error("Access denied");
+ await contact(c,s,id);
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT id,category,storage_key,media_type,byte_count,sha256,review_status FROM application_documents WHERE application_id=? FOR UPDATE",[id]);
+ return (await effectiveDocumentInventory(c,id,rows)).filter(r=>r.review_status==="scanned_clean"&&r.media_type==="application/pdf"&&Number(r.byte_count)>0&&Number(r.byte_count)<=5*1024*1024);
+}
+export async function listSyntheticDocuments(s:VerifiedSession,id:string,senderId:string){
+ return tx(async c=>{const a=await actor(c,s);const {grant}=await sender(c,a,senderId);if(!grant.individual||!grant.attachments)throw Error("Access denied");
+ return (await documentRows(c,a,id)).map(r=>({id:String(r.id),category:String(r.category)}));});
+}
+async function documents(c:PoolConnection,s:VerifiedSession,id:string,documentIds:string[]=[]):Promise<Attachment[]>{
+ if(!Array.isArray(documentIds)||documentIds.length>3||new Set(documentIds).size!==documentIds.length||documentIds.some(x=>!uuid(x)))throw Error("Invalid attachments");
+ if(!documentIds.length)return [];
+ const rows=await documentRows(c,s,id);
+ const result:Attachment[]=[];
+ for(const doc of documentIds){const r=rows.find(x=>x.id===doc);if(!r)throw Error("Document unavailable");
+  const bytes=await verifyEvidenceBytes(id,{id:r.id,byte_count:r.byte_count,sha256:r.sha256});if(bytes.subarray(0,5).toString()!=="%PDF-")throw Error("Invalid document");
+  result.push({name:"document-"+doc+".pdf",bytes});}
+ return result;
+}
+async function messageAttachments(c:PoolConnection,s:VerifiedSession,id:string,reason:MailReason,documentIds:string[]=[]){
+ if(reason==="recovery"&&documentIds.length)throw Error("Recovery attachments not permitted");
+ const result=await documents(c,s,id,documentIds);
+ if(reason==="certificate")result.unshift(await certificate(c,id));
+ if(result.length>3||result.reduce((n,x)=>n+x.bytes.length,0)>5*1024*1024)throw Error("Attachment limit exceeded");
+ return result;
 }
 async function certificate(c:PoolConnection,id:string):Promise<Attachment>{
  const [rows]=await c.execute<RowDataPacket[]>("SELECT c.pdf FROM institutional_certificates c JOIN institutional_decisions d ON d.id=c.decision_id AND d.application_id=c.application_id WHERE c.application_id=? AND c.revoked_at IS NULL AND d.outcome='approved' AND DATE(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 330 MINUTE)) BETWEEN d.starts_on AND d.ends_on AND d.id=(SELECT MAX(id) FROM institutional_decisions WHERE application_id=?) FOR UPDATE",[id,id]);
@@ -111,13 +152,16 @@ export async function setSyntheticGrant(s:VerifiedSession,input:{senderId:unknow
   await event(c,null,null,a.userId,"sender_grant_updated","synthetic_permission");return {ok:true};
  });
 }
-export async function draftSyntheticUpdate(s:VerifiedSession,input:{senderId:string;applicationId:string;reason:unknown;recoveryId?:string}){
+export async function draftSyntheticUpdate(s:VerifiedSession,input:{senderId:string;applicationId?:string;teamAccountId?:string;reason:unknown;recoveryId?:string;documentIds?:string[]}){
  return tx(async c=>{
   const a=await actor(c,s);await settings(c);
   if(!manual(input.reason))throw Error("Unsupported reason");
   const {grant}=await sender(c,a,input.senderId);
-  const info=await contact(c,a,input.applicationId);
-  const ctx=await context(c,input.applicationId,input.reason,input.recoveryId);
+  const team=input.reason==="team";
+  if(team&&(input.applicationId||input.recoveryId||input.documentIds?.length))throw Error("Invalid team target");
+  const info=team?await teamContact(c,a,assertId(input.teamAccountId)):await contact(c,a,assertId(input.applicationId));
+  const ctx=team?{attachmentHashes:[],recoveryId:undefined}:await context(c,assertId(input.applicationId),input.reason,input.recoveryId);
+  if(!team)ctx.attachmentHashes=(await messageAttachments(c,a,assertId(input.applicationId),input.reason,input.documentIds)).map(x=>createHash("sha256").update(x.bytes).digest("hex"));
   requireDispatchAccess(a,grant,{reason:input.reason,count:1,attachments:ctx.attachmentHashes.length>0,assigned:true,recoveryGrant:!!ctx.recoveryId});
   return {...renderMailDraft(input.reason,info.name.trim(),info.reference),recipient:mask(info.recipient),attachment:ctx.attachmentHashes.length>0};
  });
@@ -128,7 +172,7 @@ async function outbox(c:PoolConnection,op:string,app:string|null,actorId:string,
  await c.execute("INSERT INTO v41_mail_outbox(id,operation_id,application_id,actor_id,sender_id,source_key,sender_address,recipient_hash,recipient_mask,reason,encrypted_payload,state) VALUES(?,?,?,?,?,?,?,?,?,?,?,'queued')",[id,op,app,actorId,senderId,source,from,emailLookupHash(mailKeys().lookup,to),mask(to),reason,sealMail(payload,id+":outbox")]);
  await event(c,op,id,actorId,"queued","synthetic_only");return id;
 }
-export async function requestSyntheticOtp(s:VerifiedSession,input:{senderId:string;reason:unknown;messages:{applicationId:string;subject:unknown;body:unknown;recoveryId?:string}[]}){
+export async function requestSyntheticOtp(s:VerifiedSession,input:{senderId:string;reason:unknown;messages:{applicationId?:string;teamAccountId?:string;subject:unknown;body:unknown;recoveryId?:string;documentIds?:string[]}[]}){
  return tx(async c=>{
   const a=await actor(c,s),cfg=await settings(c);
   if(!manual(input.reason)||!Array.isArray(input.messages)||input.messages.length<1||input.messages.length>maxRecipients)throw Error("Invalid message operation");
@@ -140,19 +184,22 @@ export async function requestSyntheticOtp(s:VerifiedSession,input:{senderId:stri
   const [recent]=await c.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM v41_mail_operations WHERE actor_id=? AND created_at>DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 10 MINUTE)",[a.userId]);
   if(Number(recent[0].n)>=5)throw Error("Authorization rate limit");
   const messages:ApprovedMessage[]=[];
-  for(const m of [...input.messages].sort((x,y)=>String(x.applicationId).localeCompare(String(y.applicationId)))){
-   const info=await contact(c,a,m.applicationId);
-   const ctx=await context(c,m.applicationId,input.reason,m.recoveryId);
+  for(const m of [...input.messages].sort((x,y)=>String(x.applicationId??x.teamAccountId).localeCompare(String(y.applicationId??y.teamAccountId)))){
+   const team=input.reason==="team";
+   if(team&&(m.applicationId||m.recoveryId||m.documentIds?.length)||!team&&m.teamAccountId)throw Error("Invalid target");
+   const info=team?await teamContact(c,a,assertId(m.teamAccountId)):await contact(c,a,assertId(m.applicationId));
+   const ctx=team?{attachmentHashes:[]}:await context(c,assertId(m.applicationId),input.reason,m.recoveryId);
+   if(!team)ctx.attachmentHashes=(await messageAttachments(c,a,assertId(m.applicationId),input.reason,m.documentIds)).map(x=>createHash("sha256").update(x.bytes).digest("hex"));
    const recipient=info.recipient;
    const fields=input.reason==="recovery"?renderMailDraft("recovery",info.name.trim(),info.reference):subjectAndBody(m.subject,m.body);
-   if(/\[(?:Details|Approved[^\]]*|Institutional update|Assessment schedule[^\]]*|Schedule[^\]]*)\]/.test(fields.body))throw Error("Complete the draft");
-   messages.push({applicationId:m.applicationId,recipient,...fields,...ctx});
+   if(/\[(?:Details|Approved[^\]]*|Institutional update|Internal institutional update|Assessment schedule[^\]]*|Schedule[^\]]*)\]/.test(fields.body))throw Error("Complete the draft");
+   messages.push({applicationId:m.applicationId??null,teamAccountId:m.teamAccountId,documentIds:m.documentIds??[],recipient,...fields,...ctx});
   }
   requireDispatchAccess(a,grant,{reason:input.reason,count:messages.length,attachments:messages.some(m=>m.attachmentHashes.length>0),assigned:true,recoveryGrant:messages.every(m=>!!m.recoveryId)});
   const d:Draft={senderId:input.senderId,senderAddress:address,reason:input.reason,configVersion:Number(cfg.revision),messages};
   const fp=operationFingerprint({...d,actor:a.userId}),id=randomUUID(),otp=newDispatchOtp();
   await c.execute("INSERT INTO v41_mail_operations(id,actor_id,sender_id,reason,fingerprint,otp_digest,otp_expires_at,encrypted_draft) VALUES(?,?,?,?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE),?)",[id,a.userId,d.senderId,d.reason,fp,otpDigest(mailKeys().otp,id,fp,otp),sealMail(d,id+":draft")]);
-  for(const m of messages)await c.execute("INSERT INTO v41_mail_operation_applications(operation_id,application_id) VALUES(?,?)",[id,m.applicationId]);
+  for(const m of messages)if(m.applicationId)await c.execute("INSERT INTO v41_mail_operation_applications(operation_id,application_id) VALUES(?,?)",[id,m.applicationId]);
   await outbox(c,id,null,a.userId,String(cfg.default_sender_id),String((await senderAddress(c,String(cfg.default_sender_id)))),String(cfg.authorization_address),"dispatch_otp","otp:"+id,{subject:"Synthetic dispatch authorization",body:"Authorization code: "+otp+"\nOperation "+id+"\nExpires in five minutes."});
   return {id,expiresIn:300,recipients:messages.length};
  });
@@ -172,7 +219,8 @@ export async function authorizeSyntheticUpdate(s:VerifiedSession,id:string,otp:u
   const {grant,address}=await sender(c,a,d.senderId);
   const messages:ApprovedMessage[]=[];
   for(const m of d.messages){
-   const info=await contact(c,a,m.applicationId!);messages.push({...m,recipient:info.recipient,...await context(c,m.applicationId!,d.reason,m.recoveryId)});
+   if(d.reason==="team"){const info=await teamContact(c,a,assertId(m.teamAccountId));messages.push({...m,recipient:info.recipient});}
+   else{const info=await contact(c,a,m.applicationId!);const ctx=await context(c,m.applicationId!,d.reason,m.recoveryId);ctx.attachmentHashes=(await messageAttachments(c,a,m.applicationId!,d.reason,m.documentIds)).map(x=>createHash("sha256").update(x.bytes).digest("hex"));messages.push({...m,recipient:info.recipient,...ctx});}
   }
   requireDispatchAccess(a,grant,{reason:d.reason,count:messages.length,attachments:messages.some(m=>m.attachmentHashes.length>0),assigned:true,recoveryGrant:messages.every(m=>!!m.recoveryId)});
   const fp=operationFingerprint({...d,actor:a.userId,messages,senderAddress:address,configVersion:Number(cfg.revision)});
@@ -189,7 +237,7 @@ export async function authorizeSyntheticUpdate(s:VerifiedSession,id:string,otp:u
   for(const [i,m] of messages.entries()){
    const code=m.recoveryId?randomBytes(32).toString("base64url"):undefined;
    if(m.recoveryId)await c.execute("UPDATE v41_applicant_recovery_requests SET state='authorized' WHERE id=? AND state='pending'",[m.recoveryId]);
-   await outbox(c,id,m.applicationId,a.userId,d.senderId,address,m.recipient,d.reason,"message:"+id+":"+i,{subject:m.subject,body:code?m.body.replace("[System-managed access details]","Access code: "+code+"\nKeep this code private."):m.body,configVersion:d.configVersion,attachmentHashes:m.attachmentHashes,recoveryId:m.recoveryId,trackingHash:m.trackingHash,code,count:messages.length});
+   await outbox(c,id,m.applicationId,a.userId,d.senderId,address,m.recipient,d.reason,"message:"+id+":"+i,{subject:m.subject,body:code?m.body.replace("[System-managed access details]","Access code: "+code+"\nKeep this code private."):m.body,configVersion:d.configVersion,attachmentHashes:m.attachmentHashes,documentIds:m.documentIds,teamAccountId:m.teamAccountId,recoveryId:m.recoveryId,trackingHash:m.trackingHash,code,count:messages.length});
   }
   await event(c,id,null,a.userId,"authorized","single_use_otp");return {authorized:true,count:messages.length};
  });
@@ -211,17 +259,16 @@ export async function acceptSyntheticOutbox(s:VerifiedSession,id:string){
   const [ops]=await c.execute<RowDataPacket[]>("SELECT state,otp_expires_at>UTC_TIMESTAMP(3) AS unexpired FROM v41_mail_operations WHERE id=? AND actor_id=? FOR UPDATE",[r.operation_id,a.userId]);
   const op=ops[0];
   let ok=false;
-  const p=openMail<{subject:string;body:string;configVersion:number;attachmentHashes?:string[];recoveryId?:string;trackingHash?:string;code?:string;count:number}>(Buffer.from(r.encrypted_payload),id+":outbox");
+  const p=openMail<{subject:string;body:string;configVersion:number;attachmentHashes?:string[];documentIds?:string[];teamAccountId?:string;recoveryId?:string;trackingHash?:string;code?:string;count:number}>(Buffer.from(r.encrypted_payload),id+":outbox");
   let to="",attachments:Attachment[]=[];
   try{
    if(r.reason==="dispatch_otp"){
     to=String(cfg.authorization_address);
     ok=op?.state==="awaiting_otp"&&Number(op.unexpired)===1&&r.sender_id===cfg.default_sender_id&&r.sender_address===await senderAddress(c,String(r.sender_id))&&r.recipient_hash===emailLookupHash(mailKeys().lookup,to);
    }else if(op?.state==="authorized"&&manual(r.reason)){
-    const info=await contact(c,a,String(r.application_id));to=info.recipient;
+    const info=r.reason==="team"?await teamContact(c,a,assertId(p.teamAccountId)):await contact(c,a,String(r.application_id));to=info.recipient;
     const {grant,address}=await sender(c,a,String(r.sender_id));
-    if(r.reason==="certificate")attachments=[await certificate(c,String(r.application_id))];
-    else if(r.reason!=="recovery")await context(c,String(r.application_id),r.reason);
+    if(r.reason!=="team"){if(r.reason!=="recovery")await context(c,String(r.application_id),r.reason);attachments=await messageAttachments(c,a,String(r.application_id),r.reason,p.documentIds);}
     requireDispatchAccess(a,grant,{reason:r.reason,count:p.count,attachments:attachments.length>0,assigned:true,recoveryGrant:!!p.recoveryId});
     ok=p.configVersion===Number(cfg.revision)&&address===r.sender_address&&r.recipient_hash===emailLookupHash(mailKeys().lookup,to)&&JSON.stringify(p.attachmentHashes)===JSON.stringify(attachments.map(x=>createHash("sha256").update(x.bytes).digest("hex")));
     if(r.reason==="recovery"){
@@ -299,4 +346,10 @@ export async function retireSyntheticSender(s:VerifiedSession,id:string){
   await c.query("UPDATE v41_mail_settings SET revision=revision+1 WHERE id=1");
   await event(c,null,null,a.userId,"sender_retired","synthetic_identity_only");return {ok:true};
  });
+}
+
+export async function syntheticTeamHistory(s:VerifiedSession){
+ return tx(async c=>{const a=await actor(c,s);if(!privileged(a))throw Error("Access denied");
+ const [rows]=await c.execute<RowDataPacket[]>("SELECT id,sender_address,recipient_mask,state,created_at,completed_at FROM v41_mail_outbox WHERE reason='team' AND actor_id=? ORDER BY created_at DESC,id DESC LIMIT 100",[a.userId]);
+ return rows.map(r=>({id:r.id,sender:r.sender_address,recipient:r.recipient_mask,state:r.state,createdAt:r.created_at,completedAt:r.completed_at}));});
 }

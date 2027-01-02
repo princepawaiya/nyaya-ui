@@ -153,6 +153,13 @@ jobs:
         run: |
           umask 077
           export SAMANJASYA_ADMIN_MFA_KEY="$(openssl rand -hex 32)"
+          if [ "$GITHUB_REF" = "refs/heads/empanelment-v4.1-staging" ]; then
+            npx tsc scripts/test-v41-mail-store.ts --outDir .ci-invitations --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+            export SAMANJASYA_V41_MAIL_MODE=synthetic
+            export SAMANJASYA_V41_PAYLOAD_KEY="$(openssl rand -hex 32)"
+            export SAMANJASYA_V41_OTP_KEY="$(openssl rand -hex 32)"
+            export SAMANJASYA_V41_LOOKUP_KEY="$(openssl rand -hex 32)"
+          fi
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout /tmp/sam-v4-browser-key.pem -out /tmp/sam-v4-browser-cert.pem >/dev/null 2>&1
           node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001 > /tmp/sam-v4-browser-server.log 2>&1 &
           server=$!

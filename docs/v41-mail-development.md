@@ -103,3 +103,24 @@ HTTP/browser acceptance of V4.1 flows and retention scheduling. Actual
 GoDaddy mailbox type, entitlement, TLS connectivity and credentials have not
 been verified. Do not activate or deploy this branch. The synthetic acceptance
 runner does not deliver any mailbox message.
+
+### Consolidated isolated follow-up
+- Added team communication from the admin dashboard, with active stored recipients,
+  separate per-recipient drafts, individual/bulk sender grants, exact-target OTP
+  binding, authenticated synthetic acceptance and an actor-scoped history.
+- Applicant attachments may now include current scanned-clean PDF evidence already
+  in encrypted private storage (up to three PDFs and 5 MiB total including a
+  certificate). Recheck scope, effective version, content hash and length at
+  draft, OTP request, authorization and dispatch. Cross-applicant documents,
+  unchecked uploads and historical versions are not eligible.
+- Added GoDaddy/Titan TLS delivery adapter using authenticated SMTP and a confirmed
+  DATA response. The adapter requires explicit live-mode gates and is deliberately
+  not connected to a production queue or scheduler. SMTP authentication and
+  sending are simulated in CI; no mailbox credentials are stored or requested.
+  A real provider session and durable live dispatcher/reconciliation (especially
+  uncertain DATA acceptance and access-code rotation) remain release blockers.
+- Added browser coverage of team composition, approval and the synthetic sink
+  under the existing loopback HTTPS authenticated Chromium/WebKit acceptance.
+- No arbitrary letter upload is provided: only existing authorized scanned PDFs
+  and issued certificates can be attached. No production configuration or
+  deployment changes.

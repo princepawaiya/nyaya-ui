@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {maintenanceRoute} from "@/lib/maintenance-route";
 import {adminCookieName,verifyAdminSession} from "@/lib/admin-session";
 import {mysqlAdminSessionStore} from "@/lib/mysql-admin-session";
-import {v41StoreEnabled,listSyntheticSenders,configureSyntheticSender,retireSyntheticSender,setSyntheticGrant,draftSyntheticUpdate,requestSyntheticOtp,authorizeSyntheticUpdate,syntheticHistory,syntheticRecoveryQueue} from "@/lib/v41-mail-store";
+import {v41StoreEnabled,listSyntheticSenders,configureSyntheticSender,retireSyntheticSender,setSyntheticGrant,draftSyntheticUpdate,requestSyntheticOtp,authorizeSyntheticUpdate,syntheticHistory,syntheticRecoveryQueue,listSyntheticTeam,listSyntheticDocuments,syntheticTeamHistory} from "@/lib/v41-mail-store";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});
@@ -15,6 +15,10 @@ async function get(req:NextRequest){
  try{
   if(req.nextUrl.searchParams.get("view")==="recovery")return reply({ok:true,result:await syntheticRecoveryQueue(s)});
   const id=req.nextUrl.searchParams.get("applicationId");
+  const view=req.nextUrl.searchParams.get("view");
+  if(view==="team")return reply({ok:true,result:await listSyntheticTeam(s)});
+  if(view==="team-history")return reply({ok:true,result:await syntheticTeamHistory(s)});
+  if(view==="documents")return reply({ok:true,result:await listSyntheticDocuments(s,id??"",req.nextUrl.searchParams.get("senderId")??"")});
   return reply({ok:true,result:id?await syntheticHistory(s,id):await listSyntheticSenders(s)});
  }catch{return reply({ok:false,message:"Mail workspace unavailable."},422);}
 }
