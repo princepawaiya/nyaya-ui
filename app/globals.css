@@ -128,3 +128,6 @@ body {
 /* Keep native file controls and long text constrained on the smallest mobile viewport. */
 .v4-admin-workspace input[type="file"]{display:block;min-inline-size:0;inline-size:100%;max-inline-size:100%;font-size:14px}
 @media(max-width:359px){.v4-admin-workspace section.p-5{padding:1rem}.v4-admin-workspace .flex-wrap>label.flex-1{flex-basis:100%}}
+
+/* WebKit native dropdowns must not widen the workspace through long option text. */
+.v4-admin-workspace select{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
