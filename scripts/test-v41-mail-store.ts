@@ -15,12 +15,13 @@ async function main(){
   const [before]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");
   const sql=(await readFile("db/production-v41/036_email_foundation_mariadb.sql","utf8")).replace(/^--.*$/gm,"").split(";").map(x=>x.trim()).filter(Boolean);
   for(let i=0;i<2;i++)for(const q of sql){assert.match(q,/^CREATE TABLE IF NOT EXISTS v41_/);await pool.query(q);}
-  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts VALUES(?,1,?)",[userId,"Synthetic V4.1 "+role]);await pool.execute("INSERT INTO admin_roles VALUES(?,?)",[userId,role]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
+  const session=async(role:Role):Promise<VerifiedSession>=>{const userId=randomUUID();await pool.execute("INSERT INTO admin_accounts(id,active,display_name) VALUES(?,1,?)",[userId,"Synthetic V4.1 "+role]);await pool.execute("INSERT INTO admin_roles(account_id,role) VALUES(?,?)",[userId,role]);return {userId,roles:[role],active:true,mfaVerified:true,expiresAt:Date.now()+600000};};
   const admin=await session("super_admin"),registrar=await session("registrar"),officer=await session("scrutiny_officer"),other=await session("registrar");
-  const make=async(email:string,consent=true)=>{const id=randomUUID();await pool.execute("INSERT INTO applications(id,reference,applicant_data,status) VALUES(?,?,?,'received')",[id,"SAM-2026-"+id.toUpperCase(),JSON.stringify({firstName:"Synthetic",lastName:"V41",email})]);await pool.execute("INSERT INTO application_acceptances VALUES(?,?,?,?,?,?,?,?,?)",[id,"test-only","a".repeat(64),"privacy-test","b".repeat(64),1,1,1,consent?1:0]);return id;};
+  const make=async(email:string,consent=true)=>{const id=randomUUID();await pool.execute("INSERT INTO applications(id,reference,applicant_data,status) VALUES(?,?,?,'received')",[id,"SAM-2026-"+id.toUpperCase(),JSON.stringify({firstName:"Synthetic",lastName:"V41",email})]);await pool.execute("INSERT INTO application_acceptances(application_id,rules_version,rules_sha256,privacy_version,privacy_sha256,truth_accepted,discretion_accepted,rules_accepted,privacy_accepted) VALUES(?,?,?,?,?,?,?,?,?)",[id,"test-only","a".repeat(64),"privacy-test","b".repeat(64),1,1,1,consent?1:0]);return id;};
   const a=await make("fixture-a@example.invalid"),b=await make("fixture-b@example.invalid"),real=await make("real@example.com"),noConsent=await make("no-consent@example.invalid",false);
   await assert.rejects(store.configureSyntheticSender(registrar,{address:"empanelment@example.invalid",authorization:"contact@example.invalid",defaultSender:true}));
   await assert.rejects(store.configureSyntheticSender(admin,{address:"real@example.com",authorization:"contact@example.invalid",defaultSender:true}));
+  console.log("V4.1 fixture records created; testing permissions and approval.");
   const sender=await store.configureSyntheticSender(admin,{address:"empanelment@example.invalid",authorization:"contact@example.invalid",defaultSender:true});
   const grant={senderId:sender.id,individual:true,bulk:true,attachments:true};
   await store.setSyntheticGrant(admin,{...grant,role:"registrar"});
@@ -43,6 +44,7 @@ async function main(){
   const [retired]=await pool.execute<RowDataPacket[]>("SELECT encrypted_payload FROM v41_mail_outbox WHERE id=?",[challenge[0].id]);assert.equal(retired[0].encrypted_payload,null);
   for(const m of messages)assert.equal((await store.acceptSyntheticOutbox(registrar,m.id)).state,"synthetic_accepted");
   const history=await store.syntheticHistory(registrar,a);assert.equal(history.length,1);assert.equal(history[0].state,"accepted");assert.ok(!JSON.stringify(history).includes(code));
+  console.log("V4.1 manual bulk acceptance passed; testing acknowledgement and recovery.");
   const applicant=await import("../lib/v41-applicant-mail");
   const access="AbCdEf123456",privacy="c".repeat(64);
   process.env.SAMANJASYA_PRIVACY_SHA256=privacy;
@@ -92,6 +94,7 @@ async function main(){
   assert.equal((await store.syntheticRecoveryQueue(registrar)).length,0);
   await assert.rejects(store.acceptSyntheticOutbox(registrar,reset.id));
   await assert.rejects(store.draftSyntheticUpdate(registrar,{senderId:sender.id,applicationId:b,reason:"certificate"}));
+  console.log("V4.1 acknowledgement and recovery accepted; testing certificate attachment.");
   const [existingCert]=await pool.query<RowDataPacket[]>("SELECT c.application_id FROM institutional_certificates c JOIN applications a ON a.id=c.application_id JOIN institutional_decisions d ON d.id=c.decision_id WHERE c.revoked_at IS NULL AND d.outcome='approved' AND DATE(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 330 MINUTE)) BETWEEN d.starts_on AND d.ends_on AND d.id=(SELECT MAX(id) FROM institutional_decisions WHERE application_id=c.application_id) LIMIT 1");
   assert.equal(existingCert.length,1,"Expected an existing valid synthetic certificate");
   const cert=await approve("certificate",String(existingCert[0].application_id));
