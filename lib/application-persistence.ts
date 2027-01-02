@@ -11,6 +11,7 @@ export interface Transaction {
  query(sql:string, params:unknown[]):Promise<unknown>;
  nextReferenceSerial?(year:number):Promise<number>;
  nextDisplayReference?(applicationId:string,fullName:string):Promise<string|null>;
+ queueAcknowledgement?(input:{id:string;reference:string;email:unknown;code:string;consent:boolean}):Promise<void>;
 }
 export interface Database {
  // Adapter must use a single connection, BEGIN/COMMIT/ROLLBACK and release it.
@@ -37,6 +38,8 @@ export async function persistApplication(db:Database, application:ValidApplicati
      acceptance.applicantName
     )
    :null;
+
+  if(tx.queueAcknowledgement)await tx.queueAcknowledgement({id:acceptance.applicationId,reference:displayReference??reference,email:application.data.email,code:trackingCode,consent:acceptance.privacyAccepted});
 
   return {
    reference,

@@ -59,7 +59,7 @@ jobs:
       - name: V4 invitation acceptance (isolated synthetic MariaDB)
         if: github.ref == 'refs/heads/empanelment-v4.0-staging' || github.ref == 'refs/heads/empanelment-v4.1-staging'
         run: |
-          docker run --rm -d --name sam-ci-invitations -e MARIADB_ROOT_PASSWORD=synthetic-root -e MARIADB_DATABASE=sam_ci_invitation -e MARIADB_USER=sam_ci -e MARIADB_PASSWORD=synthetic-only -p 127.0.0.1:33078:3306 mariadb:11.4
+          docker run --rm -d --name sam-ci-invitations -e MARIADB_ROOT_PASSWORD=synthetic-root -e MARIADB_DATABASE=sam_ci_invitation -e MARIADB_USER=sam_ci -e MARIADB_PASSWORD=synthetic-only -p 127.0.0.1:33078:3306 mariadb:11.4 --character-set-server=utf8mb4 --collation-server=utf8mb4_uca1400_ai_ci
           trap 'status=$?; rm -rf .ci-invitations; if [ "$status" -ne 0 ]; then docker rm -f sam-ci-invitations >/dev/null 2>&1 || true; fi' EXIT
           for i in $(seq 1 60); do
             if docker exec sam-ci-invitations healthcheck.sh --connect --innodb_initialized; then break; fi
@@ -78,6 +78,10 @@ jobs:
           node .ci-invitations/scripts/test-application-communications.js
           npx tsc scripts/test-application-corrections.ts --outDir .ci-invitations --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
           node .ci-invitations/scripts/test-application-corrections.js
+          if [ "$GITHUB_REF" = "refs/heads/empanelment-v4.1-staging" ]; then
+            npx tsc scripts/test-v41-mail-store.ts --outDir .ci-invitations --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+            node .ci-invitations/scripts/test-v41-mail-store.js
+          fi
           node scripts/test-v4-release-schema.cjs migration
           umask 077
           docker exec sam-ci-invitations mariadb-dump -uroot -psynthetic-root --single-transaction --quick --skip-add-drop-table sam_ci_invitation > /tmp/sam-v4-synthetic-backup.sql

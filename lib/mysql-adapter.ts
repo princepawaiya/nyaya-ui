@@ -1,5 +1,6 @@
 import type { Database } from "./application-persistence";
 import {allocateDisplayReference} from "./application-display-reference";
+import {v41FixtureEnabled,queueSyntheticAcknowledgement} from "./v41-applicant-mail";
 
 export interface MysqlConnection {
  beginTransaction(): Promise<void>;
@@ -21,6 +22,7 @@ export function mysqlDatabase(pool:MysqlPool):Database {
     await connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
     await connection.beginTransaction();
     const result=await work({
+     ...(v41FixtureEnabled()?{queueAcknowledgement:(input:Parameters<typeof queueSyntheticAcknowledgement>[1])=>queueSyntheticAcknowledgement(connection,input)}:{}),
      async nextDisplayReference(applicationId,fullName) {
       const [tables]=await connection.query(
        "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('application_name_sequences','application_display_references','invitation_display_references','global_display_reference_registry')"

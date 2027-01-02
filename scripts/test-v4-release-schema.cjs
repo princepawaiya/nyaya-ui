@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {readFileSync}=require("node:fs");
 const {createHash}=require("node:crypto");
 const mysql=require("mysql2/promise");
-const allowed=process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REF==="refs/heads/empanelment-v4.0-staging";
+const allowed=process.env.GITHUB_ACTIONS==="true"&&["refs/heads/empanelment-v4.0-staging","refs/heads/empanelment-v4.1-staging"].includes(process.env.GITHUB_REF);
 if(!allowed)throw Error("Release rehearsal restricted to isolated V4 CI");
 const options={host:"127.0.0.1",port:33078,user:"sam_ci",password:"synthetic-only",timezone:"Z",multipleStatements:false};
 const migrations=["023_invitation_drafts","024_invitation_documents","025_invitation_review","026_invitation_handover","027_application_communications","028_application_corrections","029_invitation_reopening","030_synthetic_mail_delivery"];

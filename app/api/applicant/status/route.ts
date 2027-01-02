@@ -1,3 +1,4 @@
+import {v41FixtureEnabled,matchSyntheticApplicant,requestSyntheticRecovery} from "@/lib/v41-applicant-mail";
 import {maintenanceRoute} from "../../../../lib/maintenance-route";
 import {validApplicationReference,displayTablesAvailable} from "../../../../lib/application-reference-lookup";
 import {institutionalWriteOrigin} from "../../../../lib/invitation-isolation";
@@ -10,7 +11,7 @@ import type {RowDataPacket} from "mysql2";
 export const runtime="nodejs";
 const enabled=()=>process.env.SAMANJASYA_APPLICANT_TRACKING_ENABLED==="true";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-async function maintenanceOriginalGET(){return reply({available:enabled()});}
+async function maintenanceOriginalGET(){return reply({available:enabled(),...(v41FixtureEnabled()?{emailTracking:true}:{})});}
 async function maintenanceOriginalPOST(req:Request){
  if(!enabled())return reply({ok:false},503);
  if(!institutionalWriteOrigin(req.headers.get("origin"))||!req.headers.get("content-type")?.startsWith("application/json"))return reply({ok:false},403);
@@ -29,6 +30,20 @@ async function maintenanceOriginalPOST(req:Request){
  const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
  const chunks:Uint8Array[]=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({ok:false},413);}chunks.push(value);}
  const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ if(v41FixtureEnabled()&&b&&typeof b.email==="string"){
+  const c=await getPool().getConnection();
+  try{
+   await c.beginTransaction();
+   if(b.action==="request_recovery"){
+    await requestSyntheticRecovery(c,b);await c.commit();
+    return reply({ok:true,message:"If the submitted email is eligible, the institution will review the request."});
+   }
+   const matched=await matchSyntheticApplicant(c,b);
+   await c.commit();
+   if(!matched)return reply({ok:false},404);
+   b.reference=matched.reference;
+  }catch(e){await c.rollback();throw e;}finally{c.release();}
+ }
  if(typeof b?.reference!=="string"||typeof b.code!=="string"||!validApplicationReference(b.reference)||!/^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{12})$/.test(b.code.trim()))return reply({ok:false},400);
  const reference=b.reference.trim().toUpperCase();
 

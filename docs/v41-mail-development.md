@@ -45,3 +45,33 @@ Remaining release blockers:
   unless separate release authorization and all gates pass.
 
 Targeted test: `npx tsc scripts/test-v41-mail.ts --outDir /tmp/sam-v41-test --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node /tmp/sam-v41-test/scripts/test-v41-mail.js`.
+
+## Increment 2 — synthetic database and UI integration
+
+Added a strictly synthetic-only database service with independent encryption,
+transactional sender grants and one-time authorization, application-sourced
+recipients, individual/bulk queueing, synthetic acceptance state and history.
+The applicant record includes an opt-in composer, and Super Admin has a
+synthetic identity/grant settings page. The application persistence transaction
+can queue an acknowledgement and index the email when the isolated fixture is
+explicitly configured. The status API and screen can use consented email/code
+lookup for indexed records and submit non-enumerating recovery requests.
+The admin dashboard has a pending-request register; it cannot reset credentials.
+The existing reference/code flow remains the default. The synthetic sink is
+invoked only by the acceptance runner; it is not a live dispatcher or an
+interactive mailbox. No real email delivery is implemented.
+
+CI #129 had passed V4.1 unit and existing institutional/invitation tests until
+the legacy release-schema check rejected the V4.1 branch name. The exact new
+branch is now admitted in the existing CI-only schema/browser checks, with their
+fixed loopback database and browser guards retained. Additive V4.1 schema and
+transactional tests are included before the existing backup/restore rehearsal.
+No migration has been applied to production.
+
+Still blocked: authenticated provider feasibility and live transport; actual
+mailbox delivery of OTPs; provider-backed sender verification; bulk selection
+UI; certificate and official document attachment retrieval, authorization and
+revalidation; official decision and recovery message integration; automatic
+acknowledgement dispatch; existing-record email index backfill; credential reset
+and recovery completion; secret expiry/retention and existing deletion workflow
+compatibility; complete database, browser and security acceptance. Do not deploy.

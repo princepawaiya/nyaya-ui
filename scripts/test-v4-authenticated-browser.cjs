@@ -8,7 +8,7 @@ const mysql=require("mysql2/promise");
 const engines=require("playwright");
 const auth=require("./v4-protected-auth-fixture.cjs");
 const base="https://127.0.0.1:3443";
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REF!=="refs/heads/empanelment-v4.0-staging"||process.env.SAMANJASYA_INVITATION_ORIGIN!==base)throw Error("Isolated browser acceptance only");
+if(process.env.GITHUB_ACTIONS!=="true"||!["refs/heads/empanelment-v4.0-staging","refs/heads/empanelment-v4.1-staging"].includes(process.env.GITHUB_REF)||process.env.SAMANJASYA_INVITATION_ORIGIN!==base)throw Error("Isolated browser acceptance only");
 const engine=process.env.SAM_BROWSER_ENGINE;
 assert.ok(["chromium","webkit"].includes(engine));
 const cookie="__Host-samanjasya-admin";
