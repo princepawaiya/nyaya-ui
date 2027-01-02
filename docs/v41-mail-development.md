@@ -124,3 +124,45 @@ runner does not deliver any mailbox message.
 - No arbitrary letter upload is provided: only existing authorized scanned PDFs
   and issued certificates can be attached. No production configuration or
   deployment changes.
+
+### Durable dispatch continuation (not activated)
+The V4.1 workspace and CLI dispatcher now share the durable claim/acceptance
+path. Each message is permanently claimed in a committed transaction before
+transport; the worker rechecks current authorization, revision, recipient,
+consent and document hashes before sending. Confirmed SMTP DATA acceptance is
+not inbox delivery. Pre-DATA errors are failed; ambiguous DATA acceptance and
+abandoned claims older than two minutes are uncertain and never automatically
+retried. Recovery leaves the old code intact on any failed or uncertain outcome.
+If acceptance occurs but the database commit fails, the claim remains terminal
+on subsequent stale-claim inspection. Do not reset claims or resend an uncertain
+message. Investigate using the restricted audit register and provider evidence,
+and start a new separately authorized recovery request where appropriate.
+
+The production workspace and dispatcher remain disabled without the original
+V4.1 live gates plus separate SAMANJASYA_V41_MAIL_WORKSPACE_ENABLED and
+SAMANJASYA_V41_DISPATCH_WORKER_ENABLED switches. Live credential mapping is
+server-only JSON in SAMANJASYA_V41_SMTP_CREDENTIALS keyed by exact official
+mailbox address; do not commit, print or expose it in browser configuration.
+The approval mailbox remains contact@samanjasya.com; each configured sender and
+the approval mailbox must pass AUTH-only verification. The migration is still
+development-only, and no cron or deployment is installed. Future release must
+review provider sending limits, private credential provisioning and storage,
+migration/rollback, scheduler and production-host egress separately.
+
+Authentication-only feasibility on an authorized local Mac checkout (Node 22
+and existing dependency installation; use the V4.1 staging branch, never the
+production checkout). GoDaddy Professional Email powered by Titan uses
+smtpout.secureserver.net:465 with verified implicit TLS; confirm the subscribed
+mailbox product is Titan, not Microsoft 365. For each existing mailbox:
+```bash
+npx --no-install tsc scripts/verify-v41-smtp.ts --outDir /tmp/sam-v41-smtp-probe --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict
+# zsh: no secret echoed or written to history; no database connection.
+read -rs 'MAIL_PASSWORD?Existing mailbox password: '
+printf '\n'
+printf '%s' "$MAIL_PASSWORD" | SAMANJASYA_V41_SMTP_PROBE_ONLY=true node /tmp/sam-v41-smtp-probe/scripts/verify-v41-smtp.js empanelment@samanjasya.com
+unset MAIL_PASSWORD
+```
+Repeat for contact@samanjasya.com where authorized. This sends only EHLO, AUTH
+and QUIT (plus TLS handshake); never MAIL FROM, RCPT TO or DATA. Do not paste
+credentials or AUTH responses in chat. A local PASS does not establish Hostinger
+egress or delivery permission. No live mailbox authentication was attempted by CI.

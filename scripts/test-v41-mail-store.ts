@@ -47,7 +47,9 @@ async function main(){
   assert.equal(outcomes.filter(x=>x.authorized).length,1);
   const [messages]=await pool.execute<RowDataPacket[]>("SELECT id,application_id FROM v41_mail_outbox WHERE operation_id=? AND reason='general'",[op.id]);assert.equal(messages.length,2);
   const [retired]=await pool.execute<RowDataPacket[]>("SELECT encrypted_payload FROM v41_mail_outbox WHERE id=?",[challenge[0].id]);assert.equal(retired[0].encrypted_payload,null);
-  for(const m of messages)assert.equal((await store.acceptSyntheticOutbox(registrar,m.id)).state,"synthetic_accepted");
+  const contenders=await Promise.allSettled([store.acceptSyntheticOutbox(registrar,messages[0].id),store.acceptSyntheticOutbox(registrar,messages[0].id)]);
+  assert.equal(contenders.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal((await store.acceptSyntheticOutbox(registrar,messages[1].id)).state,"synthetic_accepted");
   const history=await store.syntheticHistory(registrar,a);assert.equal(history.length,1);assert.equal(history[0].state,"accepted");assert.ok(!JSON.stringify(history).includes(code));
   console.log("V4.1 manual bulk acceptance passed; testing acknowledgement and recovery.");
   const applicant=await import("../lib/v41-applicant-mail");
@@ -123,6 +125,41 @@ async function main(){
   await submit("team",{teamAccountId:other.userId});
   assert.equal((await store.syntheticTeamHistory(registrar))[0].state,"accepted");
   assert.equal((await store.syntheticTeamHistory(other)).length,0);
+  // Provider timeout after DATA, definite failure before DATA, and process
+  // death after the durable claim are terminal and never automatically retried.
+  const queue=async(reason:string,recipient:{applicationId:string;recoveryId?:string})=>{
+   const d=await store.draftSyntheticUpdate(other,{senderId:sender.id,reason,...recipient});
+   const o=await store.requestSyntheticOtp(other,{senderId:sender.id,reason,messages:[{...recipient,subject:d.subject,body:reason==="recovery"?d.body:"Synthetic details"}]});
+   const [ch]=await pool.execute<RowDataPacket[]>("SELECT id,encrypted_payload FROM v41_mail_outbox WHERE operation_id=? AND reason='dispatch_otp'",[o.id]);
+   const otp=openMail<{body:string}>(Buffer.from(ch[0].encrypted_payload),ch[0].id+":outbox").body.match(/Authorization code: (\d{6})/)![1];
+   assert.equal((await store.acceptSyntheticOutbox(other,ch[0].id)).state,"synthetic_accepted");
+   assert.equal((await store.authorizeSyntheticUpdate(other,o.id,otp)).authorized,true);
+   const [m]=await pool.execute<RowDataPacket[]>("SELECT id FROM v41_mail_outbox WHERE operation_id=? AND reason=?",[o.id,reason]);return String(m[0].id);
+  };
+  for(const state of ["failed","uncertain"] as const){
+   const id=await queue("general",{applicationId:b});
+   assert.equal((await store.acceptSyntheticOutbox(other,id,state)).state,state);
+   await assert.rejects(store.acceptSyntheticOutbox(other,id));
+   const [r]=await pool.execute<RowDataPacket[]>("SELECT state,claimed_at,encrypted_payload FROM v41_mail_outbox WHERE id=?",[id]);
+   assert.equal(r[0].state,state);assert.ok(r[0].claimed_at);assert.equal(r[0].encrypted_payload,null);
+  }
+  const abandoned=await queue("general",{applicationId:b});
+  await pool.execute("UPDATE v41_mail_outbox SET state='claimed',claimed_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 3 MINUTE) WHERE id=?",[abandoned]);
+  assert.equal(await store.expireV41Claims(),1);await assert.rejects(store.acceptSyntheticOutbox(other,abandoned));
+  const rc=await pool.getConnection();try{await rc.beginTransaction();await applicant.requestSyntheticRecovery(rc,{email:"fixture-a@example.invalid",consent:true,privacyHash:privacy});await rc.commit();}finally{rc.release();}
+  const request=(await store.syntheticRecoveryQueue(other))[0];assert.ok(request);
+  const resetFail=await queue("recovery",{applicationId:a,recoveryId:request.id});
+  assert.equal((await store.acceptSyntheticOutbox(other,resetFail,"uncertain")).state,"uncertain");
+  const [unchanged]=await pool.execute<RowDataPacket[]>("SELECT access_hash FROM applicant_tracking WHERE application_id=?",[a]);assert.equal(unchanged[0].access_hash,newHash[0].access_hash);
+  const [rr]=await pool.execute<RowDataPacket[]>("SELECT state FROM v41_applicant_recovery_requests WHERE id=?",[request.id]);assert.equal(rr[0].state,"failed");
+  const revoked=await queue("general",{applicationId:b});
+  await pool.execute("UPDATE admin_accounts SET active=0 WHERE id=?",[other.userId]);
+  // Existing queued approval cannot be consumed by an inactive HTTP actor.
+  await assert.rejects(store.acceptSyntheticOutbox(other,revoked));
+  await pool.execute("UPDATE admin_accounts SET active=1 WHERE id=?",[other.userId]);
+  await store.setSyntheticGrant(admin,{...grant,accountId:other.userId,individual:false,bulk:false,attachments:false});
+  assert.equal((await store.acceptSyntheticOutbox(other,revoked)).state,"suppressed");
+  console.log("PASS: durable claim concurrency, terminal failed/uncertain delivery, abandoned claim, recovery hash preservation and revoked permission.");
   await store.setSyntheticGrant(admin,{...grant,accountId:registrar.userId,individual:false,bulk:false,attachments:false});
   await assert.rejects(store.requestSyntheticOtp(registrar,input));
   const [after]=await pool.query<RowDataPacket[]>("SELECT * FROM applications WHERE reference='SYNTHETIC-SENTINEL'");assert.deepEqual(after,before);

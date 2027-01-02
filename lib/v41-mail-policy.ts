@@ -34,6 +34,16 @@ export function mailMode(e:Record<string,string|undefined>=process.env):MailMode
  e.SAMANJASYA_ADMIN_LOGIN_ENABLED==="true"&&e.SAMANJASYA_CLAMAV_ENABLED==="true"&&e.SAMANJASYA_COMMUNICATIONS_ENABLED!=="true"&&e.SAMANJASYA_SYNTHETIC_SMTP_ENABLED!=="true"&&e.SAMANJASYA_PROTECTED_FIXTURE!=="true")return "live";
  return "off";
 }
+// Explicit workspace and worker switches are independent of the existing production gates.
+export function mailWorkspaceMode(e:Record<string,string|undefined>=process.env):MailMode{
+ const mode=mailMode(e);
+ if(mode==="synthetic"&&e.DB_USER==="sam_ci"&&e.DB_PASSWORD==="synthetic-only")return mode;
+ if(mode==="live"&&e.SAMANJASYA_V41_MAIL_WORKSPACE_ENABLED==="true")return mode;
+ return "off";
+}
+export function liveDispatchEnabled(e:Record<string,string|undefined>=process.env){
+ return mailWorkspaceMode(e)==="live"&&e.SAMANJASYA_V41_DISPATCH_WORKER_ENABLED==="true"&&e.SAMANJASYA_V41_SMTP_PROBE_ONLY!=="true";
+}
 export function normalizeMailAddress(raw:unknown):string{
  if(typeof raw!=="string")throw Error("Invalid email address");
  const v=raw.trim().toLowerCase();

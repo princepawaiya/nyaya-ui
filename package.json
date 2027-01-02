@@ -13,6 +13,7 @@
     "assessment:build": "tsc scripts/score-expired-assessments.ts --outDir .assessment-worker --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict",
     "test:security": "node scripts/audit-dependencies.mjs",
     "test:cron": "node scripts/test-assessment-cron.mjs",
+    "communications:v41": "tsc scripts/dispatch-v41-mail.ts --outDir .ci-v41-worker --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .ci-v41-worker/scripts/dispatch-v41-mail.js",
     "communications:synthetic": "tsc scripts/dispatch-synthetic-communications.ts --outDir .ci-mail-worker --module commonjs --target es2022 --esModuleInterop --skipLibCheck --strict && node .ci-mail-worker/scripts/dispatch-synthetic-communications.js"
   },
   "dependencies": {

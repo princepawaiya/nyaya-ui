@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS v41_mail_outbox (
  encrypted_payload MEDIUMBLOB NULL,
  state ENUM('queued','claimed','accepted','failed','uncertain','suppressed') NOT NULL DEFAULT 'queued',
  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ claimed_at DATETIME(3) NULL,
  completed_at DATETIME(3) NULL,
  FOREIGN KEY(operation_id) REFERENCES v41_mail_operations(id),
  FOREIGN KEY(application_id) REFERENCES applications(id),

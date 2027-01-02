@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import {randomBytes,randomUUID} from "node:crypto";
-import {mailMode,normalizeMailAddress,validateRecipient,requireDispatchAccess,operationFingerprint,otpDigest,verifyDispatchOtp,emailLookupHash,newDispatchOtp} from "../lib/v41-mail-policy";
+import {mailMode,mailWorkspaceMode,liveDispatchEnabled,normalizeMailAddress,validateRecipient,requireDispatchAccess,operationFingerprint,otpDigest,verifyDispatchOtp,emailLookupHash,newDispatchOtp} from "../lib/v41-mail-policy";
 import {renderMailDraft} from "../lib/v41-mail-templates";
-import {mimeMessage,syntheticMessage,syntheticAuthenticatedMessage,deliverTitanMessage,verifySmtpSession,verifyTitanMailbox,type SmtpChannel} from "../lib/v41-mail-smtp";
+import {mimeMessage,syntheticMessage,syntheticAuthenticatedMessage,deliverTitanMessage,smtpPassword,verifySmtpSession,verifyTitanMailbox,type SmtpChannel} from "../lib/v41-mail-smtp";
 async function main(){
  assert.equal(mailMode({}),"off");
+ const live={NODE_ENV:"production",DB_HOST:"database.example.invalid",DB_USER:"production-user",DB_PASSWORD:"fixture-only",DB_NAME:"production_db",SAMANJASYA_V4_PRODUCTION_DB_NAME:"production_db",SAMANJASYA_V4_PRODUCTION_MODE:"true",SAMANJASYA_INVITATION_ORIGIN:"https://samanjasya-odr-empanelment.samanjasya.com",SAMANJASYA_ADMIN_LOGIN_ENABLED:"true",SAMANJASYA_CLAMAV_ENABLED:"true",SAMANJASYA_V41_MAIL_MODE:"live",SAMANJASYA_V41_MAIL_ACTIVATED:"true"};
+ assert.equal(mailWorkspaceMode(live),"off");assert.equal(liveDispatchEnabled(live),false);
+ assert.equal(mailWorkspaceMode({...live,SAMANJASYA_V41_MAIL_WORKSPACE_ENABLED:"true"}),"live");
+ assert.equal(liveDispatchEnabled({...live,SAMANJASYA_V41_MAIL_WORKSPACE_ENABLED:"true",SAMANJASYA_V41_DISPATCH_WORKER_ENABLED:"true"}),true);
+ assert.equal(liveDispatchEnabled({...live,SAMANJASYA_V41_MAIL_WORKSPACE_ENABLED:"true",SAMANJASYA_V41_DISPATCH_WORKER_ENABLED:"true",SAMANJASYA_PROTECTED_FIXTURE:"true"}),false);
+ assert.equal(smtpPassword("mail@samanjasya.com",{SAMANJASYA_V41_SMTP_CREDENTIALS:JSON.stringify({"mail@samanjasya.com":"fixture-only"})}),"fixture-only");
+ assert.throws(()=>smtpPassword("mail@samanjasya.com",{}));
  assert.equal(mailMode({SAMANJASYA_V41_MAIL_MODE:"live"}),"off");
  assert.equal(mailMode({SAMANJASYA_V41_MAIL_MODE:"synthetic",DB_HOST:"127.0.0.1",DB_PORT:"33078",DB_NAME:"sam_ci_invitation",SAMANJASYA_INVITATION_ORIGIN:"https://synthetic.example.invalid"}),"synthetic");
  assert.throws(()=>validateRecipient("real@example.com","synthetic"));

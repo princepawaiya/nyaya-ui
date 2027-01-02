@@ -1,6 +1,6 @@
 // GoDaddy Professional Email/Titan. No live activation or SMTP credentials in CI.
 import {connect} from "node:tls";
-import {mailMode,normalizeMailAddress,subjectAndBody,validateRecipient,validateOfficialSender} from "./v41-mail-policy";
+import {mailMode,liveDispatchEnabled,normalizeMailAddress,subjectAndBody,validateRecipient,validateOfficialSender} from "./v41-mail-policy";
 export interface SmtpChannel {
  command(line:string,expected:number[]):Promise<void>;
  data(content:string):Promise<void>;
@@ -45,8 +45,8 @@ export async function syntheticAuthenticatedMessage(c:SmtpChannel,m:MailMessage,
  await authenticate(c,m.from,password);await envelope(c,m,boundary,"synthetic");try{await c.command("QUIT",[221]);}catch{/* already accepted */}
 }
 // External adapter is deliberately not attached to any web route or worker in this staging increment.
-async function titanSession<T>(username:string,work:(c:SmtpChannel)=>Promise<T>){
- if(mailMode()!=="live")throw Error("SMTP verification not activated");
+async function titanSession<T>(username:string,work:(c:SmtpChannel)=>Promise<T>,probe=false){
+ if(mailMode()!=="live"&&!(probe&&process.env.SAMANJASYA_V41_SMTP_PROBE_ONLY==="true"))throw Error("SMTP verification not activated");
  validateOfficialSender(username,"live");
  const socket=connect({host:"smtpout.secureserver.net",port:465,servername:"smtpout.secureserver.net",rejectUnauthorized:true,minVersion:"TLSv1.2"});
  let buffer="",pending:((v:number)=>void)|undefined,fail:((e:Error)=>void)|undefined;
@@ -55,7 +55,7 @@ async function titanSession<T>(username:string,work:(c:SmtpChannel)=>Promise<T>)
  socket.setTimeout(15000,abort);
  const deadline=setTimeout(abort,30000);
  socket.on("error",abort);
- socket.on("close",()=>{if(pending)abort();});
+ socket.on("close",()=>{abort();});
  const responses:number[]=[];
  let multiline:number|undefined;
  socket.on("data",(chunk:Buffer)=>{
@@ -95,12 +95,29 @@ async function titanSession<T>(username:string,work:(c:SmtpChannel)=>Promise<T>)
 }
 
 export async function verifyTitanMailbox(username:string,password:string){
- return titanSession(username,c=>verifySmtpSession(c,username,password));
+ return titanSession(username,c=>verifySmtpSession(c,username,password),true);
 }
-// Caller must durably claim and revalidate a queued message before delivery. Any
-// thrown error is ambiguous for the caller: never automatically retry it.
+// A pre-DATA failure cannot have submitted the message. Once DATA bytes may
+// have left the process, loss of the final reply must never trigger a retry.
+export class DispatchTransportError extends Error{
+ constructor(readonly outcome:"failed"|"uncertain"){super("SMTP delivery not confirmed");}
+}
+export function smtpPassword(address:string,e:Record<string,string|undefined>=process.env){
+ const key=validateOfficialSender(address,"live");
+ let config:unknown;try{config=JSON.parse(e.SAMANJASYA_V41_SMTP_CREDENTIALS??"");}catch{throw Error("SMTP credentials unavailable");}
+ if(!config||typeof config!=="object"||Array.isArray(config)||!Object.hasOwn(config,key))throw Error("SMTP credentials unavailable");
+ const password=(config as Record<string,unknown>)[key];
+ if(typeof password!=="string"||!password||password.length>1024||/[\x00\r\n]/.test(password))throw Error("SMTP credentials unavailable");
+ return password;
+}
 export async function deliverTitanMessage(m:MailMessage,boundary:string,password:string){
- if(mailMode()!=="live")throw Error("SMTP delivery not activated");
+ if(!liveDispatchEnabled())throw Error("SMTP delivery not activated");
  validateOfficialSender(m.from,"live");validateRecipient(m.to,"live");mimeMessage(m,boundary);
- return titanSession(m.from,async c=>{await authenticate(c,m.from,password);await envelope(c,m,boundary,"live");try{await c.command("QUIT",[221]);}catch{/* provider already accepted DATA */}return "accepted" as const;});
+ let dataStarted=false;
+ try{return await titanSession(m.from,async c=>{
+  await authenticate(c,m.from,password);
+  await envelope({command:(line,expected)=>c.command(line,expected),data:async content=>{dataStarted=true;await c.data(content);}},m,boundary,"live");
+  try{await c.command("QUIT",[221]);}catch{/* provider already accepted DATA */}
+  return "accepted" as const;
+ });}catch{throw new DispatchTransportError(dataStarted?"uncertain":"failed");}
 }
